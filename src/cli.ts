@@ -25,7 +25,9 @@ import {
   stampDialog,
   tick,
   viewOf,
+  withCulprits,
 } from './app.ts';
+import { appendCulprits, culpritPath, readCulpritsIfChanged, removeCulprits, removeOldCulprits } from './culprit-file.ts';
 import { randomSeed } from './core/deck.ts';
 import { DEFAULT_REDEALS, type DrawMode, type KlondikeState, deal, positionKey, successors } from './core/klondike.ts';
 import { findWinnableSeed } from './core/solver.ts';
@@ -242,6 +244,7 @@ function saveIfChanged(): void {
     rateIfNeeded();
     shareIfAgreed();
   }
+  syncCulprits();
   if (app.stats.share !== savedShare) {
     savedShare = app.stats.share;
     if (savedShare) saveShare(statsFile, savedShare);
@@ -291,6 +294,38 @@ function shareIfAgreed(): void {
     saveIfChanged();
     render();
   });
+}
+
+/**
+ * The moves that lost this deal, shared with every window playing it through
+ * a file per deal: new ones are written out, ones other windows found are
+ * read in, and the file goes once the deal is won or left for another.
+ */
+let culpritFile: string | undefined;
+let culpritSeen = -1;
+function syncCulprits(): void {
+  const first = app.history[0] ?? app.game;
+  const path = culpritPath(statsFile, { seed: first.seed, drawMode: first.drawMode, limit: first.redealsLeft });
+  if (path !== culpritFile) {
+    // Another deal now: the last one is over in this window.
+    if (culpritFile !== undefined) removeCulprits(culpritFile);
+    culpritFile = path;
+    culpritSeen = -1;
+  }
+  if (app.culpritOutbox.length > 0) {
+    appendCulprits(path, app.culpritOutbox);
+    app = { ...app, culpritOutbox: [] };
+  }
+  if (app.play === 'won') {
+    removeCulprits(path);
+    culpritSeen = -1;
+    return;
+  }
+  const read = readCulpritsIfChanged(path, culpritSeen);
+  if (read) {
+    culpritSeen = read.size;
+    app = withCulprits(app, read.culprits);
+  }
 }
 
 let keptGame: KlondikeState | undefined;
@@ -389,8 +424,11 @@ function judgeIfNeeded(): void {
   const version = app.version;
   judgedVersion = version;
   solver.judge(app.game, (verdict, next) => {
-    app = stampDialog(app, applyVerdict(app, version, verdict, next), Date.now());
+    app = stampDialog(app, applyVerdict(app, version, verdict, next, Date.now()), Date.now());
+    // A loss proven goes on record at once, and shakes the board.
+    saveIfChanged();
     render();
+    scheduleAuto();
     deepIfNeeded();
     lookAheadIfNeeded();
   });
@@ -412,8 +450,10 @@ function lookAheadIfNeeded(): void {
     // Answers only arrive while the position is unchanged: a move cancels them.
     solver.lookAhead(child, deep, (verdict, next) => {
       if (!deep && verdict === 'unclear') ask(child, true);
-      app = stampDialog(app, applyAhead(app, child, verdict, next), Date.now());
+      app = stampDialog(app, applyAhead(app, child, verdict, next, Date.now()), Date.now());
+      saveIfChanged();
       render();
+      scheduleAuto();
     });
   // First whether any redeal is to spare, then each move.
   const spare = slackCheck(app);
@@ -436,8 +476,10 @@ function deepIfNeeded(): void {
   }
   solver.judgeDeeply(suspect, (verdict) => {
     deepOn = undefined;
-    app = stampDialog(app, applyDeepVerdict(app, suspect, verdict), Date.now());
+    app = stampDialog(app, applyDeepVerdict(app, suspect, verdict, Date.now()), Date.now());
+    saveIfChanged();
     render();
+    scheduleAuto();
     deepIfNeeded();
   });
 }
@@ -453,6 +495,8 @@ stdin.resume();
 stdin.on('keypress', (str: string | undefined, key) => {
   const name = normalizeKey(str, key);
   if (!name) return;
+  // Another window may have found a losing move in this deal since.
+  syncCulprits();
   app = handleKey(app, name, Date.now(), dealer);
   if (app.quit) quit();
   saveIfChanged();
@@ -472,6 +516,8 @@ stdout.on('resize', () => {
 setInterval(render, 1000).unref();
 // Write the game straight away, so a tool looking at the file sees the game on screen.
 saveGame(true);
+syncCulprits();
+removeOldCulprits(statsFile, culpritFile!);
 render();
 scheduleAuto();
 rateIfNeeded();

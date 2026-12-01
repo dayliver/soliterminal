@@ -1,8 +1,8 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { type App, CEREMONY_MS, abandon, choiceKey, animating, applyAhead, applyDeepVerdict, applyVerdict, createApp, handleKey, liveSuspect, playTime, redealsUsed, slackCheck, stampDialog, tick, viewOf } from '../src/app.ts';
-import { statsFor } from '../src/stats.ts';
-import { deal, draw, isWon, pile } from '../src/core/klondike.ts';
+import { type App, CEREMONY_MS, DEFEAT_MS, abandon, choiceKey, animating, applyAhead, applyDeepVerdict, applyVerdict, createApp, withCulprits, handleKey, liveSuspect, playTime, redealsUsed, slackCheck, stampDialog, tick, viewOf } from '../src/app.ts';
+import { lossId, statsFor } from '../src/stats.ts';
+import { deal, draw, isWon, pile, positionKey } from '../src/core/klondike.ts';
 import { normalizeKey } from '../src/ui/input.ts';
 import { renderDeals } from '../src/ui/help.ts';
 import { MIN_WIDTH, minScreenHeight, renderKlondike, screenHeight } from '../src/ui/layout.ts';
@@ -998,7 +998,7 @@ describe('known positions and looking ahead', () => {
     app = press(app, 'w', 'a');
     assert.equal(app.status, 'lost');
     assert.equal(app.dialog, 'lost');
-    assert.deepEqual(viewOf(app, 0).dialog!.lines, ['Win chance is now 0%. Try again?']);
+    assert.deepEqual(viewOf(app, 0).dialog!.lines, ['Win chance is now 0%. Try again?', 'The move that lost it is blocked from now on.']);
     app = press(app, 'z');
     assert.equal(app.history.length, 0);
     assert.equal(labels(app.game.waste), '7D');
@@ -1059,7 +1059,7 @@ describe('known positions and looking ahead', () => {
     assert.equal(applyAhead(press(start(), 'w'), onW, 'winnable').message, press(start(), 'w').message);
   });
 
-  test('a loss found late is remembered: making the same move again loses at once', () => {
+  test('a loss found late is remembered: the same move again is blocked', () => {
     let app = press(start(), 'w', 'a');
     app = applyVerdict(app, app.version, 'unclear');
     app = press(app, 'q'); // played on before the long look came back
@@ -1071,7 +1071,10 @@ describe('known positions and looking ahead', () => {
     app = press(app, 'w');
     assert.match(app.message, /Careful/);
     app = press(app, 'a');
-    assert.equal(app.dialog, 'lost');
+    assert.equal(app.dialog, undefined);
+    assert.equal(app.history.length, 0);
+    assert.deepEqual(app.held?.from, pile.waste); // still in hand, to put somewhere else
+    assert.match(app.message, /lost the game last time, so it is blocked/);
   });
 
   test('restarting the deal keeps what is known; a new deal forgets it', () => {
@@ -1089,6 +1092,113 @@ describe('known positions and looking ahead', () => {
     assert.equal(app.status, 'checking');
     app = applyAhead(app, onQ, 'lost');
     assert.equal(app.dialog, 'lost');
+  });
+});
+
+describe('losing and trying again', () => {
+  // Two queens to go home. Sending Q♠ first is said to lose; drawing Q♣ first wins.
+  const position = () =>
+    board({
+      stock: 'QC',
+      foundations: [
+        'AS 2S 3S 4S 5S 6S 7S 8S 9S XS JS',
+        'AH 2H 3H 4H 5H 6H 7H 8H 9H XH JH QH KH',
+        'AD 2D 3D 4D 5D 6D 7D 8D 9D XD JD QD KD',
+        'AC 2C 3C 4C 5C 6C 7C 8C 9C XC JC',
+      ],
+      tableau: ['| KS', '| KC', '| QS'],
+    });
+  const start = () => createApp(position(), { verified: true });
+  /** Q♠ home, then the solver proves the loss. */
+  const lost = (app = start(), now = 50_000) => {
+    const moved = press(app, 'd', 'd');
+    return applyVerdict(moved, moved.version, 'lost', undefined, now);
+  };
+
+  test('a proven loss goes on record at once, named after the play and where it was lost', () => {
+    const app = lost();
+    assert.equal(app.play, 'fresh');
+    const games = app.outbox.flatMap((e) => ('game' in e ? [e.game] : []));
+    assert.equal(games.length, 1);
+    assert.equal(games[0]!.result, 'lost');
+    assert.equal(games[0]!.lostAt, 1);
+    assert.equal(games[0]!.id, lossId(app.gameId, positionKey(app.game)));
+    assert.equal(statsFor(app.stats, 1).played, 1);
+    // Leaving now does not count it twice: not from the choices, and not later.
+    assert.equal(statsFor(press(app, 'down', 'down', 'enter').stats, 1).played, 1);
+    assert.equal(abandon(app).outbox.length, app.outbox.length);
+    // Another window proving the same loss of the same play names it the same.
+    assert.equal(lost({ ...start(), gameId: app.gameId }).stats.games[0]!.id, games[0]!.id);
+  });
+
+  test('the losing move is blocked after going back, and the win that follows counts as well', () => {
+    let app = press(lost(), 'z');
+    assert.equal(app.status, 'winnable');
+    app = press(app, 'd', 'd');
+    assert.equal(app.history.length, 0);
+    assert.match(app.message, /blocked/);
+    // Q♣ first instead: then every card is face up and the game plays itself out.
+    app = press(app, 'escape', 'q', 'w', 'w');
+    let now = 200_000;
+    while (app.autoQueue.length > 0) app = tick(app, (now += 60));
+    assert.equal(isWon(app.game), true);
+    assert.deepEqual(app.stats.games.map((g) => g.result), ['won', 'lost']);
+    assert.equal(app.stats.games[0]!.id, app.gameId);
+    assert.equal(statsFor(app.stats, 1).streak, 1);
+  });
+
+  test('after going back, the next card moved makes it a game under way again', () => {
+    const app = press(lost(), 'z');
+    assert.equal(app.play, 'fresh');
+    assert.equal(press(app, 'q').play, 'fresh'); // drawing only looks
+    const busy = press(app, 'a', 'f'); // K♠ to the empty column 4
+    assert.equal(busy.play, 'counted');
+    assert.equal(busy.gameId, app.gameId);
+  });
+
+  test('a move only suspected of losing is warned about once, then allowed', () => {
+    const suspect = positionKey(press(start(), 'd', 'd').game);
+    let app = withCulprits(start(), [{ key: suspect, proven: false }]);
+    app = press(app, 'd', 'd');
+    assert.equal(app.history.length, 0);
+    assert.match(app.message, /Do it again to go ahead anyway/);
+    app = press(app, 'd', 'd');
+    assert.equal(app.history.length, 1);
+    // Proven later, it is blocked from then on.
+    app = applyAhead(press(app, 'z'), app.game, 'lost');
+    assert.equal(app.culprits.get(suspect), true);
+    assert.deepEqual(app.culpritOutbox, [{ key: suspect, proven: true }]);
+  });
+
+  test('culprits from another window are taken in; proven wins over suspected', () => {
+    const k = positionKey(press(start(), 'd', 'd').game);
+    let app = withCulprits(start(), [{ key: k, proven: false }]);
+    app = withCulprits(app, [{ key: k, proven: true }]);
+    assert.equal(app.culprits.get(k), true);
+    assert.equal(withCulprits(app, [{ key: k, proven: false }]), app);
+    assert.equal(app.culpritOutbox.length, 0); // read in, not to be written again
+  });
+
+  test('restarting keeps the culprits; a new deal starts without them', () => {
+    const app = lost();
+    assert.equal(app.culprits.size, 1);
+    assert.equal(press(app, 'down', 'enter').culprits.size, 1); // Restart this deal
+    assert.equal(press(app, 'down', 'down', 'enter').culprits.size, 0); // New deal
+  });
+
+  test('the board shakes and fades behind the dialog, and holds faded until it is answered', () => {
+    const app = lost(undefined, 50_000);
+    assert.equal(app.dialog, 'lost');
+    assert.equal(animating(app), true);
+    assert.equal(viewOf(app, 50_100).defeat, 100);
+    const done = tick(app, 50_000 + DEFEAT_MS);
+    assert.equal(animating(done), false);
+    assert.equal(viewOf(done, 99_000).defeat, DEFEAT_MS);
+    assert.ok(renderKlondike(done.game, viewOf(done, 99_000)).toText().includes('No way to win'));
+    assert.equal(viewOf(press(done, 'escape'), 99_000).defeat, undefined);
+    // Playing on after a loss: no second shake.
+    const on = press(done, 'escape', 'q');
+    assert.equal(applyVerdict(on, on.version, 'lost').defeat, undefined);
   });
 });
 

@@ -33,6 +33,7 @@ needs a Rust toolchain; `build` copies it into `dist/`.
 | `src/solver-client.ts`, `src/solver-worker.ts` | Solver lanes on `worker_threads`. Each lane takes one job at a time. A newer job cancels an older one, and a lane whose worker crashes or runs out of memory (1 GB cap) is replaced, its job answered as undecided. |
 | `solver/`, `src/solver.wasm`, `src/solver-wasm.ts` | The solver's search in Rust, the WebAssembly built from it, and the loader that hands it to `core/solver.ts` as its engine. |
 | `src/stats.ts`, `src/stats-file.ts` | Statistics as an event log, and the files they live in. |
+| `src/culprit-file.ts` | The moves that lost the deal being played, shared between windows. |
 | `src/saved-game.ts` | The game in progress: the deal plus the steps between positions, replayed on load. |
 | `src/share.ts`, `server/` | Sharing results, and the Cloudflare Worker that receives them. |
 | `scripts/` | `peek.ts` and `solver-stats.ts`, developer tools only. |
@@ -47,6 +48,13 @@ or `%LOCALAPPDATA%\soliterminal`):
   the lines, and a game counts once by its id: the first finish wins. Damaged
   lines are skipped, and a write cut short never swallows the next line. Several
   windows can play at once without overwriting each other.
+- `culprits/<seed>-d<draw>-r<limit>.jsonl` holds the moves that lost a deal,
+  as the positions they led to, one per line, each marked proven or only
+  suspected. It is append-only, so every window on the deal adds to it and
+  reads the others' lines before each key. A window removes it when the deal is
+  won or it moves to another deal; files a killed window left behind are
+  removed by a later start after seven days. A stale file is never wrong: a
+  position proven lost stays lost.
 - `current.json` is the game in progress. It is one file, and the last window to
   save wins. Losing an unfinished game from another window is accepted.
 - `share.json` records where sharing stands. It is rewritten whole through a
@@ -76,7 +84,12 @@ runs instead. The judging budgets are sized for the engine; the TypeScript
 search just reaches its time limits first.
 
 **Statistics are written only when a game ends.** A win, a proven loss, or
-giving up counts as an end. Starting another deal or a seed over a game in
+giving up counts as an end. A proven loss is written the moment it is proven,
+under an id worked out from the play's id and the position its losing move led
+to (`lossId`), so two windows proving the same loss record it once. The play
+keeps its own id: after going back it counts again from its next card moved,
+and a win then is recorded as well. A culprit proven lost is refused as a move;
+one only suspected is warned about once. Starting another deal or a seed over a game in
 progress counts as giving up, and the game asks first.
 
 **Keys sit in rows of a QWERTY keyboard, with no F-keys.**

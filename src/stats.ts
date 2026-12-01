@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import type { DrawMode } from './core/klondike.ts';
 import type { Level } from './core/solver.ts';
 
@@ -77,6 +77,15 @@ export const EMPTY_STATS: Stats = { games: [] };
 
 /** A fresh name for a game. */
 export const newGameId = (): string => randomBytes(8).toString('hex');
+
+/**
+ * The name of a loss proven while playing: worked out from the play and the
+ * position its losing move led to, so two windows playing the same game that
+ * prove the same loss record it once. The play itself keeps its own name and
+ * carries on, so a win after going back still counts.
+ */
+export const lossId = (gameId: string, position: string): string =>
+  createHash('sha256').update(`${gameId}/${position}`).digest('hex').slice(0, 16);
 
 /** Which game this is and when, for the record. */
 export interface GameId {

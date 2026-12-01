@@ -32,6 +32,8 @@ export interface View {
   readonly dialog?: Dialog;
   /** Milliseconds into the win ceremony, while it runs. */
   readonly celebration?: number;
+  /** Milliseconds into the shake that follows a proven loss; it holds at its end while the dialog is up. */
+  readonly defeat?: number;
   /** The record for this draw mode, shown in the divider above the status bar. */
   readonly record?: ModeStats;
   /** When this deal was last lost, if it was: shown in the divider. */
@@ -274,6 +276,7 @@ export function renderKlondike(state: KlondikeState, view: View, options: Layout
   });
 
   if (view.celebration !== undefined) drawConfetti(buf, view.celebration, footer, ascii);
+  if (view.defeat !== undefined) drawDefeat(buf, view.defeat, footer);
   if (view.dialog) drawDialog(buf, view.dialog, g, left, geo.board, footer);
   return buf;
 }
@@ -346,6 +349,38 @@ function drawConfetti(buf: ScreenBuffer, ms: number, bottom: number, ascii: bool
     buf.put(x, y, glyphs[kind]!, { fg, bg: onCard ? under.bg : 'none', bold: true });
     // A faint trail just above.
     if (y - 1 >= 1 && buf.get(x, y - 1).bg === 'none') buf.put(x, y - 1, ascii ? '.' : '·', { fg: 'dim' });
+  }
+}
+
+/** Sideways offsets of the board while it shakes, one per 70 ms. */
+const SHAKE = [2, -2, 2, -1, 1, -1, 0];
+const SHAKE_STEP_MS = 70;
+/** After the shake, the ink drains from the cards one column of cells at a time, left to right. */
+const FADE_FROM_MS = SHAKE.length * SHAKE_STEP_MS;
+const FADE_MS = 800;
+
+/**
+ * A proven loss: the board shakes, then the cards lose their color from left
+ * to right and stay grey behind the dialog. Rows between the header and the
+ * footer move; the header and the footer stay put so the verdict stays readable.
+ * Purely a function of time, like the confetti.
+ */
+function drawDefeat(buf: ScreenBuffer, ms: number, bottom: number): void {
+  const shift = ms < FADE_FROM_MS ? SHAKE[Math.floor(ms / SHAKE_STEP_MS)]! : 0;
+  const faded = Math.max(0, Math.min(1, (ms - FADE_FROM_MS) / FADE_MS));
+  const reach = Math.round(faded * buf.width);
+  for (let y = 1; y < bottom; y++) {
+    const row = Array.from({ length: buf.width }, (_, x) => buf.get(x, y));
+    // A wide character split by the shift would leave half of itself behind: blank the row and redraw it whole.
+    buf.put(0, y, ' '.repeat(buf.width));
+    for (let x = 0; x < buf.width; x++) {
+      const cell = row[x]!;
+      if (cell.ch === '') continue;
+      const to = x + shift;
+      if (to < 0 || to >= buf.width) continue;
+      const grey = to < reach && (cell.fg === 'red' || cell.fg === 'black' || cell.fg === 'key' || cell.fg === 'message');
+      buf.put(to, y, cell.ch, { fg: grey ? 'dim' : cell.fg, bg: cell.bg, bold: grey ? false : cell.bold, edge: cell.edge });
+    }
   }
 }
 

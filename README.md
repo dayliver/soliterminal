@@ -166,10 +166,25 @@ The header always says where you stand:
 | `Win ?` | Not settled yet; a longer look carries on in the background |
 | `Win 0%` | It can no longer be won |
 
-At `Win 0%` you choose: back to the last winnable position (`z` does this
-too), start the deal over, a new deal, or play on (`Esc`). If the game was lost
-a few moves back, the dialog says how many, and going back goes to just before
-them.
+At `Win 0%` the board shakes, the loss goes on record straight away, and you
+choose: back to the last winnable position (`z` does this too), start the deal
+over, a new deal, or play on (`Esc`). If the game was lost a few moves back, the
+dialog says how many, and going back goes to just before them.
+
+### Losing your way to a win
+
+The move that lost the game is remembered for the rest of the deal. Go back and
+try it again and it is refused: `This move lost the game last time, so it is
+blocked. Try another.` Each loss shuts one more door, so however many times you
+lose, the way to the win stays open. The loss counts, and so does the win that
+follows.
+
+Sometimes the solver proves a loss a few moves later without settling which of
+those moves lost it. Then the first of them is only suspected: you are warned
+once, and doing it again goes ahead. Once it is proven, it is blocked too.
+
+The blocked moves are shared by every window playing the same deal, survive
+quitting, and are forgotten once the deal is won or left for another.
 
 ### Warnings
 
@@ -215,8 +230,9 @@ Every game is kept with its seed, and the statistics are worked out from those
 games, separately for Draw 1 and Draw 3: games played, won, win rate, current
 and longest streak, best time and fewest moves.
 
-A game goes on record when it ends: won, or given up for another deal (a loss,
-which ends your streak). Drawing from the stock alone does not make it a game.
+A game goes on record when it ends: won, proven lost (a loss, which ends your
+streak), or given up for another deal (also a loss). Going back after a proven
+loss carries on as a new try: given up, it is a loss of its own, and won, a win. Drawing from the stock alone does not make it a game.
 Starting a deal over carries on the same game, and quitting only pauses it.
 Several windows can play at once: each finished game is added to the record as
 a line of its own, so none overwrites another.
@@ -307,7 +323,8 @@ soliterminal --draw 3 --theme blue
 
 Your data lives in `~/.local/state/soliterminal/` (`$XDG_STATE_HOME` if set), or
 in `%LOCALAPPDATA%\soliterminal\` on Windows: `games.jsonl` holds your games,
-one JSON line each, `current.json` the game in progress, and `share.json` where
+one JSON line each, `current.json` the game in progress, `culprits/` the moves that lost the deals
+being played, and `share.json` where
 sharing stands. A `stats.json` from an earlier version is moved into
 `games.jsonl` on first start and left in place.
 
