@@ -1025,7 +1025,9 @@ function restart(app: App, now: number): App {
   // The same deal goes through the same positions: what is known about them, and what lost it, still holds.
   const start = fresh(app, deal(app.game.seed, app.game.drawMode, app.redeals), app.verified, 'Same deal, from the start.');
   const next = recall({ ...start, known: app.known, culprits: app.culprits, culpritOutbox: app.culpritOutbox }, now);
-  return app.play === 'counted' ? { ...next, play: 'counted', gameId: app.gameId, hints: app.hints, ...(app.gameAt === undefined ? {} : { gameAt: app.gameAt }) } : next;
+  // A play under way, or already won, carries on as the same play: a won one is never counted again.
+  if (app.play === 'fresh') return next;
+  return { ...next, play: app.play, gameId: app.gameId, hints: app.hints, ...(app.gameAt === undefined ? {} : { gameAt: app.gameAt }) };
 }
 
 /** Restart, after asking; not before a move, and not once the deal is won. */
@@ -1356,6 +1358,8 @@ export function applyVerdict(app: App, version: number, verdict: Verdict, next?:
  */
 function lose(app: App, now: number): App {
   if (app.playingOn) return { ...app, status: 'lost' };
+  // A deal already won stays won: cards taken back after the win can lose the board, not the game.
+  if (app.play === 'won') return { ...app, status: 'lost', message: 'No win from here now, but this deal is already won.' };
   const culprit = culpritOf(app);
   let next: App = { ...app, status: 'lost', dialog: 'lost', held: undefined, message: '', defeat: { at: now, done: false } };
   if (culprit !== undefined) next = withCulprits(next, [{ key: culprit, proven: next.known.get(culprit)?.verdict === 'lost' }], true);

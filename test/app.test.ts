@@ -517,6 +517,29 @@ describe('finishing', () => {
     assert.deepEqual([statsFor(redo.stats, 1).played, statsFor(redo.stats, 1).won], [1, 1]);
   });
 
+  test('once won, nothing taken back or played afterwards goes on record', () => {
+    const app = win();
+    const records = (a: App) => a.stats.games.length;
+    assert.equal(records(app), 1);
+    // Back to the board and a card taken back: then the solver finds no win from there.
+    let after = press(app, 'a', 'escape', 'z');
+    assert.equal(after.play, 'won');
+    after = applyVerdict(after, after.version, 'lost');
+    assert.equal(after.dialog, undefined); // no retry choices, no shake
+    assert.equal(after.defeat, undefined);
+    assert.equal(after.culprits.size, 0);
+    assert.match(after.message, /already won/);
+    assert.equal(records(after), 1);
+    // Leaving it for another deal, either way, records nothing either.
+    assert.equal(records(abandon(after)), 1);
+    assert.equal(records(press(after, ...menu('new'))), 1);
+    assert.equal(records(press(after, ...menu('draw'))), 1);
+    // A restart keeps it the same, won play.
+    const again = press(after, ...menu('restart'));
+    assert.match(again.message, /This deal is won/);
+    assert.equal(after.outbox.filter((e) => 'game' in e).length, 1);
+  });
+
   test('a key during auto-complete skips to the end', () => {
     const app = press(endgame(), 's', 'i', 'left');
     assert.equal(isWon(app.game), true);
