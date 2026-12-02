@@ -1,0 +1,51 @@
+# Publishes to npm when a version tag (v1.2.3) is pushed, with npm's trusted
+# publishing: npm checks that the release comes from this workflow in this
+# repository, so no token is stored anywhere, and the package gets provenance.
+# Set up once on npmjs.com: soliterminal > Settings > Trusted Publisher >
+# GitHub Actions, repository dayliver/soliterminal, workflow publish.yml.
+name: Publish to npm
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  id-token: write # for npm's trusted publishing and provenance
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      # Trusted publishing needs npm 11.5.1 or later.
+      - run: npm install -g npm@latest
+
+      - name: The tag matches package.json
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json ($version)." >&2
+            exit 1
+          fi
+
+      - name: Not published already
+        id: published
+        run: |
+          if npm view "soliterminal@$(node -p "require('./package.json').version")" version >/dev/null 2>&1; then
+            echo "Already on npm: nothing to do."
+            echo "done=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.published.outputs.done != 'true'
+        run: npm ci
+
+      # prepublishOnly runs the type check, the tests and the build first.
+      - if: steps.published.outputs.done != 'true'
+        run: npm publish

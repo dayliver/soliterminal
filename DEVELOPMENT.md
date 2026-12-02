@@ -22,6 +22,22 @@ ships only `dist/` and the two READMEs. Nothing at runtime depends on another
 package. `src/solver.wasm` is checked in, so only changing the Rust in `solver/`
 needs a Rust toolchain; `build` copies it into `dist/`.
 
+**Releasing.** Raise the version and push its tag; GitHub Actions publishes it
+(`.github/workflows/publish.yml`):
+
+```sh
+npm version 0.4.0 --no-git-tag-version   # package.json and package-lock.json
+git commit -am "Version 0.4.0" && git tag v0.4.0
+git push origin main v0.4.0
+```
+
+The workflow uses npm's trusted publishing: npm accepts the release because it
+comes from that workflow in this repository, so there is no npm token
+anywhere, and the package shows where it was built (provenance). It stops if
+the tag and `package.json` disagree, and does nothing for a version already on
+npm. The trusted publisher is set on npmjs.com, under the package's settings:
+GitHub Actions, `dayliver/soliterminal`, `publish.yml`.
+
 ## Layout
 
 | Path | What it holds |
