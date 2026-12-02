@@ -127,6 +127,9 @@ action.
   choice takes it at once. Esc cancels.
 - Labels in each dialog must start with different letters, and a test checks
   this.
+- A full screen opened from a dialog (statistics, help, the deals) goes back
+  to that dialog, on the same choice, when it is left: the results after a
+  win, or the menu. Taking a deal from the list goes to the board.
 - Some dialogs come up on their own: a loss found, the share question, the seed
   question at start. These ignore Enter, Space and letters for 700 ms, so a key
   meant for the board is not taken as the answer. Dialogs the player opens

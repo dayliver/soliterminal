@@ -486,6 +486,24 @@ describe('finishing', () => {
     assert.match(press(results, 'escape', ...menu('restart')).message, /This deal is won/);
   });
 
+  test('statistics or the deals opened from the results come back to the results', () => {
+    const results = press(win(), 'a');
+    // Statistics, then any key: the results again, on Statistics.
+    const stats = press(results, 'down', 'down', 'enter');
+    assert.equal(stats.showStats, true);
+    const back = press(stats, 'q');
+    assert.deepEqual([back.showStats, back.dialog, back.choice], [false, 'won', 2]);
+    assert.equal(viewOf(back, 0).dialog!.selected, 2);
+    assert.equal(press(back, 'up', 'up', 'enter').game.seed, 1000); // then New deal, as from the results
+    // The deals, then esc: the results again, on Choose a deal.
+    const deals = press(results, 'c');
+    assert.ok(deals.deals);
+    assert.deepEqual([press(deals, 'escape').dialog, press(deals, 'escape').choice], ['won', 1]);
+    // A deal taken there is played: no dialog over it.
+    const played = press(deals, '4', '2', 'enter');
+    assert.deepEqual([played.game.seed, played.dialog, played.screenFrom], [42, undefined, undefined]);
+  });
+
   test('a win counts once, even after undo and winning again', () => {
     const app = win();
     assert.deepEqual([statsFor(app.stats, 1).played, statsFor(app.stats, 1).won], [1, 1]);
@@ -725,12 +743,25 @@ describe('statistics and redeals', () => {
     assert.equal(statsFor(abandon(streaky).stats, 1).streak, 3); // nothing played yet
   });
 
-  test('the menu opens the statistics and any key closes them', () => {
+  test('the menu opens the statistics and any key goes back to the menu', () => {
     const app = press(createApp(deal(1)), ...menu('stats'));
     assert.equal(app.showStats, true);
     const back = press(app, 'a');
     assert.equal(back.showStats, false);
     assert.equal(back.held, undefined); // the key only closed the screen
+    assert.deepEqual([back.dialog, back.choice], ['menu', MENU.indexOf('stats')]);
+    assert.equal(press(back, 'escape').dialog, undefined); // esc again for the board
+  });
+
+  test('help and the deals opened from the menu go back to it as well', () => {
+    const help = press(press(createApp(deal(1)), ...menu('help')), 'x');
+    assert.deepEqual([help.showHelp, help.dialog, help.choice], [false, 'menu', MENU.indexOf('help')]);
+    const deals = press(press(createApp(deal(1)), ...menu('deals')), 'escape');
+    assert.deepEqual([deals.deals, deals.dialog, deals.choice], [undefined, 'menu', MENU.indexOf('deals')]);
+    // The game in play chosen from the list: back to the board.
+    const busy = press(createApp(deal(1)), 's', 's');
+    const same = press(busy, ...menu('deals'), '1', 'enter');
+    assert.deepEqual([same.dialog, same.message], [undefined, 'That is the game you are playing.']);
   });
 
   test('new deals use the redeal setting, and running out is announced', () => {

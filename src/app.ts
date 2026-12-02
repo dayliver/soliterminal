@@ -169,6 +169,12 @@ export interface App {
   readonly showHelp: boolean;
   readonly showStats: boolean;
   /**
+   * The dialog a full screen (statistics, help, deals) was opened from, and
+   * the choice it was on: leaving the screen goes back to it, so after a win
+   * the results come back, and from the menu the menu does.
+   */
+  readonly screenFrom?: { readonly dialog: DialogKind; readonly choice: number };
+  /**
    * The deals screen: a seed being typed, the recent game chosen in the
    * list (0 is the newest), and the draw mode a typed seed is played in.
    */
@@ -235,6 +241,8 @@ const UNPROMPTED: ReadonlySet<DialogKind> = new Set(['lost', 'share', 'seed']);
  */
 export function stampDialog(before: App, after: App, now: number): App {
   if (after.dialog === undefined || after.dialog === before.dialog) return after;
+  // Back from a screen: the dialog it was opened from, as it was left.
+  if (onScreen(before) && !onScreen(after)) return after;
   const { dialogAt: _, ...rest } = after;
   return UNPROMPTED.has(after.dialog) ? { ...rest, choice: 0, dialogAt: now } : { ...rest, choice: 0 };
 }
@@ -375,9 +383,9 @@ function menuSpec(app: App): DialogSpec {
       { label: 'Restart this deal', act: (a) => askRestart(close(a)) },
       { label: `Draw ${other} instead`, act: (a, now, dealer) => switchDraw(close(a), dealer, now) },
       { label: 'Hint', act: (a) => showHint(close(a)) },
-      { label: 'Play a seed or a recent game', act: (a) => openDeals(close(a)) },
-      { label: 'Statistics', act: (a) => ({ ...close(a), held: undefined, showStats: true }) },
-      { label: 'Keys and rules', act: (a) => ({ ...close(a), showHelp: true }) },
+      { label: 'Play a seed or a recent game', act: openDeals },
+      { label: 'Statistics', act: (a) => openScreen(a, { showStats: true }) },
+      { label: 'Keys and rules', act: (a) => openScreen(a, { showHelp: true }) },
       { label: `Lights: ${DIM_LEVELS[nextDim(app.dim)]} (b)`, act: (a) => dimmer(close(a)) },
       { label: 'Quit (your game is kept)', act: quitNow },
     ],
@@ -404,8 +412,8 @@ function wonSpec(app: App): DialogSpec {
     lines,
     choices: [
       { label: 'New deal', act: (a, now, dealer) => newGame(a, dealer, now) },
-      { label: 'Choose a deal', act: (a) => openDeals(close(a)) },
-      { label: 'Statistics', act: (a) => ({ ...close(a), showStats: true }) },
+      { label: 'Choose a deal', act: openDeals },
+      { label: 'Statistics', act: (a) => openScreen(a, { showStats: true }) },
       { label: 'Look at the board', act: look },
       // Nothing to keep: the next start deals a new game.
       { label: 'Quit', act: quitNow },
@@ -1147,7 +1155,23 @@ function greeting(app: App, seed: number, drawMode: DrawMode, first: string): st
 }
 
 function openDeals(app: App): App {
-  return { ...app, held: undefined, deals: { typed: '', index: 0, drawMode: app.nextDrawMode } };
+  return openScreen(app, { deals: { typed: '', index: 0, drawMode: app.nextDrawMode } });
+}
+
+/** A full screen over the game, remembering the dialog it was opened from. */
+function openScreen(app: App, screen: Partial<Pick<App, 'showStats' | 'showHelp' | 'deals'>>): App {
+  const from = app.dialog ? { dialog: app.dialog, choice: app.choice } : undefined;
+  return { ...close(app), held: undefined, ...screen, screenFrom: from };
+}
+
+/** Whether a full screen is up. */
+const onScreen = (app: App): boolean => app.showStats || app.showHelp || app.deals !== undefined;
+
+/** Leaves a full screen for the dialog it was opened from, on the same choice, or else the board. */
+function leaveScreen(app: App): App {
+  const from = app.screenFrom;
+  const left: App = { ...app, showStats: false, showHelp: false, deals: undefined, screenFrom: undefined };
+  return from ? { ...left, dialog: from.dialog, choice: from.choice } : left;
 }
 
 /** Keys on the deals screen: type a seed or choose a recent game, then Enter. */
@@ -1175,7 +1199,8 @@ function handleDeals(app: App, screen: DealsScreen, key: string, now: number): A
     case 'enter': {
       const pick = screen.typed ? { seed: Number(screen.typed), drawMode: screen.drawMode } : recent[screen.index];
       if (!pick) return app;
-      const closed = { ...app, deals: undefined };
+      // Taking a deal, or the game being played, ends up on the board, not back in a dialog.
+      const closed = { ...app, deals: undefined, screenFrom: undefined };
       const current = pick.seed === app.game.seed && pick.drawMode === app.game.drawMode && app.finishedAt === undefined && app.game.moves > 0;
       if (current) return say(closed, 'That is the game you are playing.');
       const won = pastGame(app.stats, pick.seed, pick.drawMode, 'won');
@@ -1183,7 +1208,7 @@ function handleDeals(app: App, screen: DealsScreen, key: string, now: number): A
       return playSeed(closed, pick.seed, pick.drawMode, now);
     }
     case 'escape':
-      return { ...app, deals: undefined };
+      return leaveScreen(app);
     default:
       return app;
   }
@@ -1237,8 +1262,7 @@ function press(app: App, key: string, now: number, dealer: Dealer): App {
   app = focus(app, now);
   if (key === 'focus-in') return app;
   if (key === 'ctrl+c' || key === 'ctrl+q') return { ...app, quit: true };
-  if (app.showHelp) return { ...app, showHelp: false };
-  if (app.showStats) return { ...app, showStats: false };
+  if (app.showHelp || app.showStats) return leaveScreen(app);
   // Any key cuts the ceremony short.
   if (app.celebrating) return endCeremony(app);
   if (app.deals) return handleDeals(app, app.deals, key, now);
