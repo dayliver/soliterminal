@@ -57,6 +57,8 @@ or `%LOCALAPPDATA%\soliterminal`):
   position proven lost stays lost.
 - `current.json` is the game in progress. It is one file, and the last window to
   save wins. Losing an unfinished game from another window is accepted.
+- `settings.json` holds choices that outlast a game: for now the dim level
+  (`b`). It is rewritten whole whenever it changes; the last window wins.
 - `share.json` records where sharing stands. It is rewritten whole through a
   temporary file.
 - An older `stats.json` is moved into the log once, only when there is no log
@@ -89,8 +91,24 @@ under an id worked out from the play's id and the position its losing move led
 to (`lossId`), so two windows proving the same loss record it once. The play
 keeps its own id: after going back it counts again from its next card moved,
 and a win then is recorded as well. A culprit proven lost is refused as a move;
-one only suspected is warned about once. Starting another deal or a seed over a game in
+one only suspected is warned about once.
+
+**A deal is rated once.** The background rates the newest game without a
+level, won or lost. When another game of the same deal (seed, draw mode and
+redeal limit) already has one, that level is copied as a `level` line instead
+of searching again. Levels of wins stay local: the share payload carries
+levels for losses only, as before, and never hints. Hints count one per
+position version shown (`hintedVersion`), are kept through restarts, going
+back and the saved game, and go on each record as `hints`. Starting another deal or a seed over a game in
 progress counts as giving up, and the game asks first.
+
+**Dimming draws every color itself.** Normally everything but the cards
+follows the terminal's palette and default colors, which may be bright. At a
+dim level (`makeDimTheme`) every cell gets explicit RGB (or the nearest of the
+256 colors), the background pure black, scaled down from three base greys per
+step. Nothing is sent to change the terminal's own colors, so a crash leaves
+nothing behind. Without color the one step is faint text. The runner redraws
+the whole screen when the level changes.
 
 **Keys sit in rows of a QWERTY keyboard, with no F-keys.**
 

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { EMPTY_STATS, type Stats, eventLine, foldLog, parseLegacyStats, pastGame, recordLoss, recordWin, statsFor, unrated, winRate, withLevel } from '../src/stats.ts';
-import { appendStats, loadStats, saveShare, sharePath, statsPath } from '../src/stats-file.ts';
+import { EMPTY_STATS, type GameRecord, type Stats, dealLevel, eventLine, foldLog, lostBefore, parseLegacyStats, pastGame, recordLoss, recordWin, statsFor, unrated, winRate, withLevel } from '../src/stats.ts';
+import { appendStats, loadSettings, loadStats, saveSettings, saveShare, sharePath, statsPath } from '../src/stats-file.ts';
 
 const gid = (seed: number) => seed.toString(16).padStart(8, '0');
 const won = (seed: number, redeals = 0) => ({ id: gid(seed), seed, at: seed, redeals });
@@ -49,6 +49,49 @@ describe('stats', () => {
     assert.equal(unrated(s), undefined);
     assert.equal(pastGame(s, 5, 1, 'lost')?.lostAt, 38);
     assert.equal(pastGame(s, 5, 3, 'lost'), undefined); // the other draw mode is another deal
+  });
+});
+
+describe('levels and tries per deal', () => {
+  const rec = (id: string, seed: number, result: 'won' | 'lost', extra: Partial<GameRecord> = {}): GameRecord => ({ id, seed, drawMode: 1, result, ms: 1, moves: 1, at: 1, limit: 3, ...extra });
+
+  test('a deal is rated once: its other games, won ones too, take that level', () => {
+    const s: Stats = { games: [rec('0000000c', 5, 'won'), rec('0000000b', 5, 'lost', { level: 3 }), rec('0000000a', 6, 'lost')] };
+    assert.equal(unrated(s)!.id, '0000000c'); // wins are rated too
+    assert.equal(dealLevel(s, s.games[0]!), 3);
+    assert.equal(dealLevel(s, s.games[2]!), undefined);
+    // Another limit, or the other draw mode, is another deal.
+    assert.equal(dealLevel(s, rec('0000000d', 5, 'won', { limit: null })), undefined);
+    assert.equal(dealLevel(s, rec('0000000d', 5, 'won', { drawMode: 3 })), undefined);
+  });
+
+  test('a win counts the losses of its deal before it', () => {
+    const games = [rec('00000004', 5, 'won'), rec('00000003', 6, 'lost'), rec('00000002', 5, 'lost'), rec('00000001', 5, 'lost')];
+    assert.equal(lostBefore(games, games[0]!), 2);
+    assert.equal(lostBefore(games, games[2]!), 1);
+  });
+
+  test('levels of wins and hints are read back from the log', () => {
+    const s = foldLog(
+      eventLine({ game: rec('0000000a', 5, 'won', { hints: 3 }) }) + eventLine({ level: { id: '0000000a', level: 2 } }),
+    );
+    assert.deepEqual([s.games[0]!.level, s.games[0]!.hints], [2, 3]);
+  });
+});
+
+describe('settings', () => {
+  test('the dim level is kept next to the statistics; a missing or odd file means normal', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'soliterminal-'));
+    try {
+      const stats = join(dir, 'games.jsonl');
+      assert.deepEqual(loadSettings(stats), { dim: 0 });
+      assert.equal(saveSettings(stats, { dim: 2 }), true);
+      assert.deepEqual(loadSettings(stats), { dim: 2 });
+      writeFileSync(join(dir, 'settings.json'), '{"dim":9}');
+      assert.deepEqual(loadSettings(stats), { dim: 0 });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

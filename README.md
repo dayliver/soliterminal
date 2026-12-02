@@ -125,6 +125,7 @@ If you would rather point than press pile keys:
 |---|---|
 | `z` | Undo, as far back as the deal (`Backspace` too) |
 | `Tab` | Large or compact cards |
+| `b` | Dim the screen, a step at a time: dim, dimmer, darkest, then back to normal. Kept for next time |
 | `?` (or `/`) | Hint: asks first, then shows the solver's next move (see [Hints](#hints)) |
 | `Esc` | The menu |
 | `x` | Quit (asks first; your game is kept) |
@@ -143,6 +144,7 @@ question works the same way.
 | Play a seed or a recent game | Type a seed, or pick one of your games |
 | Statistics | Your record, per draw mode |
 | Keys and rules | The keys |
+| Lights | The next dim step (same as `b`) |
 | Quit | Your game is kept |
 
 After a win the results offer Quit too: the next start deals a new game. The
@@ -228,7 +230,8 @@ both windows still counts once.
 
 Every game is kept with its seed, and the statistics are worked out from those
 games, separately for Draw 1 and Draw 3: games played, won, win rate, current
-and longest streak, best time and fewest moves.
+and longest streak, best time and fewest moves. Each game also keeps how many
+hints it took.
 
 A game goes on record when it ends: won, proven lost (a loss, which ends your
 streak), or given up for another deal (also a loss). Going back after a proven
@@ -247,11 +250,12 @@ Play a seed or a recent game (in the menu) lists your games, newest first:
    Seed                 Draw 1  (← → switches)
 
    Your games
-     Seed        Draw  Result     Time   Moves  Redeals Level   When
-   › 707746170   1     lost @86   06:40     86          hard    11-25 15:07
-     109483114   1     won        06:52    131    2             11-25 13:40
-     46732994    1     gave up    12:10     36          medium  11-25 11:50
-     3291647763  3     won        03:05     98    0             11-24 18:03
+     Seed       Draw  Result       Time  Moves Redeals Hints Level   When
+   › 707746170  1     won, 1 lost  06:40   152   3       2   hard    11-25 15:07
+     707746170  1     lost @86     04:40    86           1   hard    11-25 15:07
+     109483114  1     won          06:52   131   2       0   easy    11-25 13:40
+     46732994   1     gave up      12:10    36           0   medium  11-25 11:50
+     3291647763 3     won          03:05    98   0       0   easy    11-24 18:03
 
  Type a seed, or choose a game with ↑ ↓. Enter plays it; esc goes back.
  Playing another deal gives up seed 2902541007: it counts as a loss.
@@ -263,10 +267,12 @@ header tells you once the solver has judged it.
 
 - **Result.** `lost @86` means the 86th move (counted as in the header) made the
   game unwinnable. `gave up` means it was left while it might still have been
-  won. `no win` means the deal itself could not be won.
+  won. `no win` means the deal itself could not be won. `won, 1 lost` is a win
+  of a deal you had lost once before.
 - **Redeals.** For a win, how many times the waste was turned over.
-- **Level.** A lost deal is rated in the background, a few seconds on a spare
-  thread. The solver follows a winning line and counts the places where a move
+- **Hints.** How many hints you were shown, one per position asked about.
+- **Level.** A deal is rated in the background once it is over, won or lost,
+  a few seconds on a spare thread; every game of the same deal shares it. The solver follows a winning line and counts the places where a move
   loses and the places with only one way on: `easy`, `medium` or `hard`, and
   `…` while it is being rated.
 
@@ -324,7 +330,7 @@ soliterminal --draw 3 --theme blue
 Your data lives in `~/.local/state/soliterminal/` (`$XDG_STATE_HOME` if set), or
 in `%LOCALAPPDATA%\soliterminal\` on Windows: `games.jsonl` holds your games,
 one JSON line each, `current.json` the game in progress, `culprits/` the moves that lost the deals
-being played, and `share.json` where
+being played, `settings.json` how dim the screen is, and `share.json` where
 sharing stands. A `stats.json` from an earlier version is moved into
 `games.jsonl` on first start and left in place.
 

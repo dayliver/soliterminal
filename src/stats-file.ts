@@ -1,6 +1,7 @@
 import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { type DimLevel, isDimLevel } from './ui/theme.ts';
 import { type ShareState, type StatEvent, type Stats, eventLine, foldLog, parseLegacyStats, parseShare } from './stats.ts';
 
 /**
@@ -104,4 +105,25 @@ function endsMidLine(path: string): boolean {
 
 export function saveShare(statsFile: string, share: ShareState): boolean {
   return writeWhole(sharePath(statsFile), JSON.stringify(share, null, 2) + '\n');
+}
+
+/** Choices that outlast a game: how dark the screen is. Next to the log, rewritten whole; the last window to change one wins. */
+export interface Settings {
+  readonly dim: DimLevel;
+}
+
+export const settingsPath = (statsFile: string): string => join(dirname(statsFile), 'settings.json');
+
+/** A missing or damaged file means the defaults. */
+export function loadSettings(statsFile: string): Settings {
+  try {
+    const o = JSON.parse(readFileSync(settingsPath(statsFile), 'utf8')) as Record<string, unknown>;
+    return { dim: isDimLevel(o.dim) ? o.dim : 0 };
+  } catch {
+    return { dim: 0 };
+  }
+}
+
+export function saveSettings(statsFile: string, settings: Settings): boolean {
+  return writeWhole(settingsPath(statsFile), JSON.stringify(settings, null, 2) + '\n');
 }

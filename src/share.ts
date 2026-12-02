@@ -99,7 +99,8 @@ export function sharePayload(stats: Stats, client: string): { payload: SharePayl
       moves: g.moves,
       ...(g.redeals === undefined ? {} : { redeals: g.redeals }),
       ...(g.lostAt === undefined ? {} : { lostAt: g.lostAt }),
-      ...(g.level === undefined ? {} : { level: g.level }),
+      // Levels go out for losses, as before: wins are rated too now, but only for the player's own list.
+      ...(g.level === undefined || g.result !== 'lost' ? {} : { level: g.level }),
       day: new Date(g.at).toISOString().slice(0, 10),
     }),
   );

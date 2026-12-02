@@ -139,6 +139,115 @@ export const monoTheme: Theme = {
   },
 };
 
+/**
+ * How dark the screen is: 0 as the theme draws it, then three steps darker,
+ * for playing where only someone right at the screen should see it.
+ */
+export type DimLevel = 0 | 1 | 2 | 3;
+export const DIM_LEVELS = ['normal', 'dim', 'dimmer', 'darkest'] as const;
+export const isDimLevel = (n: unknown): n is DimLevel => n === 0 || n === 1 || n === 2 || n === 3;
+
+type Rgb = readonly [number, number, number];
+
+/**
+ * Per step: the text grey and the card face grey. Everything else is worked
+ * out from these. Cards turn dark with light ink: black ink on a dim face
+ * cannot be told from the face.
+ */
+const DIM_STEPS: Record<Exclude<DimLevel, 0>, { text: number; face: number }> = {
+  1: { text: 90, face: 45 },
+  2: { text: 60, face: 30 },
+  3: { text: 40, face: 20 },
+};
+
+/** The hue of each accent, as a direction to scale: a dark green, a dark cyan and so on. */
+const ACCENT_RGB: Record<Accent, Rgb> = {
+  green: [0.35, 1, 0.35],
+  cyan: [0.3, 0.95, 1],
+  blue: [0.45, 0.6, 1],
+  magenta: [1, 0.4, 1],
+  yellow: [1, 0.9, 0.3],
+  red: [1, 0.35, 0.35],
+  white: [1, 1, 1],
+};
+
+const grey = (v: number): Rgb => [v, v, v];
+const scale = (c: Rgb, by: number): Rgb => [c[0] * by, c[1] * by, c[2] * by];
+
+/** The nearest of the 256 colors: the 6×6×6 cube or the grey ramp, whichever is closer. */
+export function to256(c: Rgb): number {
+  const steps = [0, 95, 135, 175, 215, 255];
+  const near = (v: number) => steps.reduce((best, s, i) => (Math.abs(s - v) < Math.abs(steps[best]! - v) ? i : best), 0);
+  const [r, g, b] = c.map(near) as [number, number, number];
+  const cube: Rgb = [steps[r]!, steps[g]!, steps[b]!];
+  const avg = (c[0] + c[1] + c[2]) / 3;
+  const gi = Math.max(0, Math.min(23, Math.round((avg - 8) / 10)));
+  const ramp = grey(8 + gi * 10);
+  const dist = (x: Rgb) => (x[0] - c[0]) ** 2 + (x[1] - c[1]) ** 2 + (x[2] - c[2]) ** 2;
+  return dist(ramp) < dist(cube) ? 232 + gi : 16 + 36 * r + 6 * g + b;
+}
+
+/**
+ * The screen dimmed: every cell gets its own colors, the background pure
+ * black, so nothing is left to the terminal's palette or its default colors,
+ * which may be bright. Confetti and the fade after a loss come out dim too,
+ * as they are drawn with the same kinds of ink.
+ */
+export function makeDimTheme(depth: ColorDepth, level: Exclude<DimLevel, 0>, accent: Accent = DEFAULT_ACCENT): Theme {
+  const { text, face } = DIM_STEPS[level];
+  const hue = ACCENT_RGB[accent];
+  // Suits on a card: black ones a light grey, red ones a red about as easy to see.
+  const suitBlack = grey(text * 1.2);
+  const suitRed: Rgb = [text * 2, text * 0.4, text * 0.4];
+  const fg: Record<Fg, Rgb> = {
+    text: grey(text),
+    black: grey(text * 0.8),
+    red: suitRed,
+    back: grey(text * 0.7),
+    dim: grey(text * 0.6),
+    key: scale(hue, text),
+    header: scale(hue, text * 0.75),
+    message: scale(hue, text * 0.75),
+  };
+  const bg: Record<Bg, Rgb> = {
+    none: grey(0),
+    card: grey(face),
+    back: grey(face * 0.7),
+    hold: scale(hue, face * 1.3),
+    cursor: scale(hue, face * 1.1),
+    chosen: scale(hue, face * 1.3),
+  };
+  const code = (c: Rgb, base: 38 | 48) =>
+    depth === 'truecolor' ? `${base};2;${c.map((v) => Math.round(Math.min(255, v))).join(';')}` : `${base};5;${to256(c)}`;
+  const edge = (c: Rgb) => (depth === 'truecolor' ? `4;58:2::${c.map((v) => Math.round(v)).join(':')}` : '4');
+  return {
+    name: `dim${level}-${depth}-${accent}`,
+    sgr(cell) {
+      let ink = fg[cell.fg];
+      let bold = cell.bold;
+      let line = cell.edge ? '4' : '';
+      if (cell.bg === 'card' || cell.bg === 'chosen') {
+        ink = cell.fg === 'red' ? suitRed : suitBlack;
+        if (cell.edge) line = edge(grey(face * 0.6));
+      } else if (cell.bg === 'back') {
+        ink = fg.back;
+        if (cell.edge) line = edge(grey(face * 0.35));
+      } else if (cell.bg === 'hold' || cell.bg === 'cursor') {
+        // Light ink on a dim bar of the accent, as black on it would vanish.
+        ink = grey(text * 1.3);
+        bold = true;
+      }
+      return ['0', code(ink, 38), code(bg[cell.bg], 48), bold ? '1' : '', line].filter(Boolean).join(';');
+    },
+  };
+}
+
+/** Without color, dimming is all the terminal offers: faint text, one step. */
+const dimMonoTheme: Theme = {
+  name: 'mono-dim',
+  sgr: (cell) => monoTheme.sgr(cell).replace(/;2(?=;|$)/g, '') + ';2',
+};
+
 export function isAccent(name: string | undefined): name is Accent {
   return name !== undefined && Object.hasOwn(ACCENTS, name);
 }
@@ -149,13 +258,14 @@ export function isAccent(name: string | undefined): name is Accent {
  * the card face from SOLITERMINAL_CARD, and the color family from `accent`
  * (the --theme option), else SOLITERMINAL_THEME, else green.
  */
-export function pickTheme(env: NodeJS.ProcessEnv, isTTY: boolean, accent?: Accent): Theme {
-  if (env.NO_COLOR !== undefined && env.NO_COLOR !== '') return monoTheme;
-  if (!isTTY || env.TERM === 'dumb') return monoTheme;
+export function pickTheme(env: NodeJS.ProcessEnv, isTTY: boolean, accent?: Accent, dim: DimLevel = 0): Theme {
+  const mono = (env.NO_COLOR !== undefined && env.NO_COLOR !== '') || !isTTY || env.TERM === 'dumb';
+  if (mono) return dim === 0 ? monoTheme : dimMonoTheme;
   const depth = env.COLORTERM === 'truecolor' || env.COLORTERM === '24bit' ? 'truecolor' : '256';
   const face = cardFaceFrom(env);
   const fromEnv = env.SOLITERMINAL_THEME?.trim().toLowerCase();
   const chosen = accent ?? (isAccent(fromEnv) ? fromEnv : DEFAULT_ACCENT);
+  if (dim !== 0) return makeDimTheme(depth, dim, chosen);
   if (face === 'ddd' && chosen === DEFAULT_ACCENT) return depth === 'truecolor' ? truecolorTheme : colorTheme;
   return makeColorTheme(depth, face, chosen);
 }

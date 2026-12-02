@@ -72,6 +72,16 @@ describe('sharing results', () => {
     assert.deepEqual(payload.games[1], { id: '00000001', seed: 1, draw: 1, limit: 3, result: 'won', ms: 60_001, moves: 100, redeals: 1, day: '2026-11-01' });
   });
 
+  test('hints and the levels of won deals stay on this computer', () => {
+    const base = stats(played(100));
+    const games = base.games.map((g) => (g.result === 'won' ? { ...g, level: 3 as const, hints: 4 } : { ...g, hints: 2 }));
+    const { payload } = sharePayload(acceptShare({ ...base, games }), 'x')!;
+    for (const g of payload.games) {
+      assert.equal('hints' in g, false);
+      if (g.result === 'won') assert.equal('level' in g, false);
+    }
+  });
+
   test('the question comes after a win, before the results, only when a server is set up', () => {
     const s = stats(played(99)); // the win makes it 100
     const dealer = () => ({ seed: 9, verified: true });

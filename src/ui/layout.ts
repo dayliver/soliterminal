@@ -55,6 +55,12 @@ export interface LayoutOptions {
   readonly ascii?: boolean;
   /** Small cards: ` K♠ ` with ten as `X`, for when the game should not stand out. */
   readonly compact?: boolean;
+  /**
+   * Suits as plain characters, not emoji. Emoji are drawn in the font's own
+   * colors whatever the theme says (a bright red ♥️, a black ♠️), so a dimmed
+   * screen draws plain suits, which take its colors, padded to the same width.
+   */
+  readonly plainSuits?: boolean;
   /** Terminal columns. The board is centred in it. */
   readonly width?: number;
   /**
@@ -128,7 +134,7 @@ export function renderKlondike(state: KlondikeState, view: View, options: Layout
   const ascii = options.ascii ?? false;
   const compact = options.compact ?? false;
   const geo = compact ? COMPACT : LARGE;
-  const look: Look = { ascii, compact, card: geo.card };
+  const look: Look = { ascii, compact, plain: options.plainSuits ?? false, card: geo.card };
   const g = ascii ? ASCII : BOX;
   const width = Math.max(options.width ?? MIN_WIDTH, MIN_WIDTH);
   const fold = options.height !== undefined && screenHeight(state) > options.height;
@@ -387,6 +393,7 @@ function drawDefeat(buf: ScreenBuffer, ms: number, bottom: number): void {
 interface Look {
   readonly ascii: boolean;
   readonly compact: boolean;
+  readonly plain: boolean;
   readonly card: number;
 }
 
@@ -413,7 +420,7 @@ function faceText(c: Card, look: Look): string {
   let text: string;
   if (look.compact) text = rankLabel(c.rank) + suitLabel(c.suit, look.ascii);
   else if (look.ascii) text = rankGlyph(c.rank, true).padStart(2) + c.suit + ' ';
-  else text = rankGlyph(c.rank) + suitGlyph(c.suit);
+  else text = rankGlyph(c.rank) + (look.plain ? suitLabel(c.suit) + ' ' : suitGlyph(c.suit));
   return center(text, look.card);
 }
 
@@ -441,7 +448,9 @@ function fanPieces(fan: readonly Card[], look: Look, room: number): string[] {
 function drawDialog(buf: ScreenBuffer, d: Dialog, g: Glyphs, left: number, board: number, bottom: number): void {
   const hint = `${g.updown} or letter choose  enter select  esc back`;
   // Each choice shows the letter that picks it: (N)ew game.
-  const rows = [...d.lines, ...(d.lines.length > 0 ? [''] : []), ...d.choices.map((label) => `${g.prompt} (${label[0]})${label.slice(1)}`), '', hint];
+  const body = [...d.lines, ...(d.lines.length > 0 ? [''] : []), ...d.choices.map((label) => `${g.prompt} (${label[0]})${label.slice(1)}`)];
+  // In a short window the line about keys goes first, so the box keeps its bottom edge.
+  const rows = body.length + 4 <= bottom ? [...body, '', hint] : body;
   const needed = Math.max(textWidth(d.title) + 6, ...rows.map((r) => textWidth(r) + 4));
   const boxWidth = Math.min(buf.width - 2, Math.max(board, needed));
   const x = Math.max(1, Math.min(left - Math.floor((boxWidth - board) / 2), buf.width - 1 - boxWidth));

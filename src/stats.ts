@@ -28,8 +28,10 @@ export interface GameRecord {
    * given up while it might still have been won.
    */
   readonly lostAt?: number;
-  /** For a loss: how hard the deal is, rated in the background once it is over. */
+  /** How hard the deal is, rated in the background once the game is over: once per deal, shared by its games. */
   readonly level?: Level;
+  /** Hints shown along the way, one per position asked about. Absent: none, or a record from before they were kept. */
+  readonly hints?: number;
   /** Sent for research already. */
   readonly sent?: true;
 }
@@ -105,7 +107,11 @@ export interface GameEnd extends GameId {
   readonly moves: number;
   /** See {@link GameRecord.lostAt}. */
   readonly lostAt?: number;
+  /** See {@link GameRecord.hints}. */
+  readonly hints?: number;
 }
+
+const hintsOf = (n: number | undefined): { hints?: number } => (n ? { hints: n } : {});
 
 export function statsFor(stats: Stats, drawMode: DrawMode): ModeStats {
   // Oldest first, so runs of wins can be counted as they happened.
@@ -156,13 +162,13 @@ export function recordWin(
   drawMode: DrawMode,
   ms: number,
   moves: number,
-  game: GameId & { readonly redeals: number },
+  game: GameId & { readonly redeals: number; readonly hints?: number },
 ): { stats: Stats; record: WinRecord; game: GameRecord } {
   const before = statsFor(stats, drawMode);
   // Not on the very first win: there is nothing to beat yet.
   const bestTime = before.bestMs !== undefined && ms < before.bestMs;
   const fewestMoves = before.fewestMoves !== undefined && moves < before.fewestMoves;
-  const record: GameRecord = { id: game.id, seed: game.seed, drawMode, result: 'won', ms, moves, at: game.at, redeals: game.redeals, ...limitOf(game) };
+  const record: GameRecord = { id: game.id, seed: game.seed, drawMode, result: 'won', ms, moves, at: game.at, redeals: game.redeals, ...limitOf(game), ...hintsOf(game.hints) };
   return { stats: addGame(stats, record), record: { ms, moves, redeals: game.redeals, bestTime, fewestMoves }, game: record };
 }
 
@@ -178,13 +184,30 @@ export function recordLoss(stats: Stats, drawMode: DrawMode, end: GameEnd): { st
     at: end.at,
     ...limitOf(end),
     ...(end.lostAt === undefined ? {} : { lostAt: end.lostAt }),
+    ...hintsOf(end.hints),
   };
   return { stats: addGame(stats, record), game: record };
 }
 
-/** The newest lost game not rated yet: the background rates them one at a time. */
+/** The newest game not rated yet, won or lost: the background rates them one at a time. */
 export function unrated(stats: Stats): GameRecord | undefined {
-  return stats.games.find((g) => g.result === 'lost' && g.level === undefined);
+  return stats.games.find((g) => g.level === undefined);
+}
+
+/** Seed, draw mode and redeal limit together make the deal. A record from before limits were kept goes with any limit. */
+const sameDeal = (a: GameRecord, b: GameRecord): boolean =>
+  a.seed === b.seed && a.drawMode === b.drawMode && (a.limit === undefined || b.limit === undefined || a.limit === b.limit);
+
+/** The level another game of the same deal was rated, so a deal is rated once however often it is played. */
+export function dealLevel(stats: Stats, game: GameRecord): Level | undefined {
+  return stats.games.find((g) => g.level !== undefined && sameDeal(g, game))?.level;
+}
+
+/** How many times this game's deal was lost before it: the tries a win took, less one. */
+export function lostBefore(games: readonly GameRecord[], game: GameRecord): number {
+  const i = games.indexOf(game);
+  // Newest first: what comes after it in the list is older.
+  return i < 0 ? 0 : games.slice(i + 1).filter((g) => g.result === 'lost' && sameDeal(g, game)).length;
 }
 
 /** Sets the level of the game with this id. */
@@ -230,9 +253,10 @@ export function parseGame(x: unknown, id?: string): GameRecord | undefined {
   const redeals = g.result === 'won' && typeof g.redeals === 'number' ? { redeals: count(g.redeals) } : {};
   const limit = g.limit === null ? { limit: null } : Number.isInteger(g.limit) && (g.limit as number) >= 0 ? { limit: g.limit as number } : {};
   const lostAt = g.result === 'lost' && typeof g.lostAt === 'number' ? { lostAt: count(g.lostAt) } : {};
-  const level = g.result === 'lost' && isLevel(g.level) ? { level: g.level } : {};
+  const level = isLevel(g.level) ? { level: g.level } : {};
+  const hints = typeof g.hints === 'number' && count(g.hints) > 0 ? { hints: count(g.hints) } : {};
   const sent = g.sent === true ? { sent: true as const } : {};
-  return { id: gid, seed: g.seed as number, drawMode: g.drawMode, result: g.result, ms: count(g.ms), moves: count(g.moves), at: count(g.at), ...redeals, ...limit, ...lostAt, ...level, ...sent };
+  return { id: gid, seed: g.seed as number, drawMode: g.drawMode, result: g.result, ms: count(g.ms), moves: count(g.moves), at: count(g.at), ...redeals, ...limit, ...lostAt, ...level, ...hints, ...sent };
 }
 
 /** The line written for an event. */
@@ -276,7 +300,7 @@ export function foldLog(text: string): Stats {
     const level = levels.get(g.id);
     return {
       ...g,
-      ...(g.result === 'lost' && level !== undefined ? { level } : {}),
+      ...(level !== undefined ? { level } : {}),
       ...(sent.has(g.id) ? { sent: true as const } : {}),
     };
   });

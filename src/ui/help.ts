@@ -1,6 +1,6 @@
 import { ScreenBuffer } from './screen.ts';
 import type { DrawMode } from '../core/klondike.ts';
-import { type GameRecord, type ModeStats, type Stats, statsFor, winRate } from '../stats.ts';
+import { type GameRecord, type ModeStats, type Stats, lostBefore, statsFor, winRate } from '../stats.ts';
 
 const HELP: [string, string][] = [
   ['', 'Press where cards come from, then where they go.'],
@@ -19,6 +19,7 @@ const HELP: [string, string][] = [
   ['z', 'undo'],
   ['? or /', 'a hint: the solver\'s next move (asks first)'],
   ['tab', 'large / compact cards'],
+  ['b', 'dim the screen, a step at a time'],
   ['esc', 'put held cards back; otherwise the menu:'],
   ['', '  new game, restart, Draw 1 / 3, hint, seeds, statistics, keys'],
   ['x', 'quit (asks first; the game is kept for next time)'],
@@ -125,8 +126,8 @@ export function renderDeals(
   }
 
   buf.put(3, 4, 'Your games', { fg: 'key', bold: true });
-  const cols = [5, 17, 23, 34, 41, 48, 56, 64];
-  ['Seed', 'Draw', 'Result', 'Time', 'Moves', 'Redeals', 'Level', 'When'].forEach((h, i) => buf.put(cols[i]!, 5, h, { fg: 'dim' }));
+  const cols = [5, 16, 22, 35, 41, 47, 55, 61, 69];
+  ['Seed', 'Draw', 'Result', 'Time', 'Moves', 'Redeals', 'Hints', 'Level', 'When'].forEach((h, i) => buf.put(cols[i]!, 5, h, { fg: 'dim' }));
   const room = Math.max(1, height - 11);
   // Keep the chosen row in view.
   const first = Math.max(0, Math.min(screen.index - room + 1, recent.length - room));
@@ -137,19 +138,21 @@ export function renderDeals(
     const chosen = screen.typed === '' && i === screen.index;
     // A loss proven in play says at which move; one given up while it might still be won says so.
     const lost = g.lostAt === undefined ? (['gave up', 'message'] as const) : g.lostAt === 0 ? (['no win', 'red'] as const) : ([`lost @${g.lostAt}`, 'red'] as const);
-    const [result, fg] = g.result === 'won' ? (['won', 'key'] as const) : lost;
+    // A win after losing the deal says how many times it was lost first.
+    const before = g.result === 'won' ? lostBefore(recent, g) : 0;
+    const won = before === 0 ? 'won' : `won, ${before} lost`;
+    const [result, fg] = g.result === 'won' ? ([won, 'key'] as const) : lost;
     if (chosen) buf.put(3, y, ascii ? '>' : '›', { fg: 'key', bold: true });
     buf.put(cols[0]!, y, String(g.seed), { fg: chosen ? 'key' : 'text', bold: chosen });
     buf.put(cols[1]!, y, String(g.drawMode), { fg: 'text' });
     buf.put(cols[2]!, y, result, { fg });
     buf.put(cols[3]!, y, formatTime(g.ms), { fg: 'text' });
     buf.put(cols[4]!, y, String(g.moves).padStart(5), { fg: 'text' });
-    buf.put(cols[7]!, y, formatWhen(g.at), { fg: 'dim' });
-    // Lost deals are rated in the background: … until then, ? if no win was found to rate them by.
-    if (g.result === 'lost') {
-      const level = g.level === undefined ? (ascii ? '..' : '…') : (['?', 'easy', 'medium', 'hard'] as const)[g.level];
-      buf.put(cols[6]!, y, level, { fg: g.level === 3 ? 'red' : g.level === undefined ? 'dim' : 'text' });
-    }
+    buf.put(cols[6]!, y, String(g.hints ?? 0).padStart(3), { fg: g.hints ? 'text' : 'dim' });
+    buf.put(cols[8]!, y, formatWhen(g.at), { fg: 'dim' });
+    // Deals are rated in the background: … until then, ? if no win was found to rate them by.
+    const level = g.level === undefined ? (ascii ? '..' : '…') : (['?', 'easy', 'medium', 'hard'] as const)[g.level];
+    buf.put(cols[7]!, y, level, { fg: g.level === 3 ? 'red' : g.level === undefined ? 'dim' : 'text' });
     if (g.result === 'won' && g.redeals !== undefined) buf.put(cols[5]!, y, String(g.redeals).padStart(3), { fg: 'text' });
   });
 

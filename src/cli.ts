@@ -35,14 +35,14 @@ import { SolverClient } from './solver-client.ts';
 import { installWasmEngine } from './solver-wasm.ts';
 import { ansi, diff } from './ui/ansi.ts';
 import { loadSavedGame, removeSavedGame, replaySaved, savedGamePath, snapshot, writeSavedGame } from './saved-game.ts';
-import { type GameRecord, type ShareState, type Stats, pastGame, unrated } from './stats.ts';
+import { type GameRecord, type ShareState, type Stats, dealLevel, pastGame, unrated } from './stats.ts';
 import { postShare, sharePayload, shareUrl } from './share.ts';
-import { appendStats, loadStats, saveShare, statsPath } from './stats-file.ts';
+import { appendStats, loadSettings, loadStats, saveSettings, saveShare, statsPath } from './stats-file.ts';
 import { renderDeals, renderHelp, renderNotice, renderStats } from './ui/help.ts';
 import { normalizeKey } from './ui/input.ts';
 import { MIN_WIDTH, minScreenHeight, renderKlondike } from './ui/layout.ts';
 import type { ScreenBuffer } from './ui/screen.ts';
-import { ACCENTS, isAccent, pickTheme } from './ui/theme.ts';
+import { ACCENTS, type DimLevel, type Theme, isAccent, pickTheme } from './ui/theme.ts';
 
 const AUTO_STEP_MS = 60;
 /** The first deal is searched for on this thread; the workers load the engine themselves. */
@@ -151,7 +151,13 @@ if (!stdin.isTTY || !stdout.isTTY) {
 
 const ascii = values.ascii;
 const anyDeal = values['any-deal'];
-const theme = pickTheme(process.env, true, themeName);
+/** The colors for each dim level, made when first needed. */
+const themes = new Map<DimLevel, Theme>();
+const themeFor = (dim: DimLevel): Theme => {
+  let t = themes.get(dim);
+  if (!t) themes.set(dim, (t = pickTheme(process.env, true, themeName, dim)));
+  return t;
+};
 const solver = new SolverClient();
 
 // --- deals ---------------------------------------------------------------------
@@ -204,7 +210,8 @@ const resumed = saved ? replaySaved(saved) : undefined;
 const stats = loadStats(statsFile);
 
 const shareTo = shareUrl(process.env);
-const options = { ascii, compact: values.compact, redeals, stats, canShare: shareTo !== undefined };
+const settings = loadSettings(statsFile);
+const options = { ascii, compact: values.compact, dim: settings.dim, redeals, stats, canShare: shareTo !== undefined };
 let app: App;
 if (resumed && saved && (seedAsked === undefined || saved.play === 'counted')) {
   app = resumeApp(resumed, {
@@ -216,6 +223,7 @@ if (resumed && saved && (seedAsked === undefined || saved.play === 'counted')) {
     winnable: saved.winnable,
     gameId: saved.id,
     ...(saved.at === undefined ? {} : { gameAt: saved.at }),
+    ...(saved.hints === undefined ? {} : { hints: saved.hints }),
   });
   if (seedAsked !== undefined) app = { ...app, dialog: 'seed', choice: 0, seedOffer: { seed: seedAsked, drawMode } };
 } else {
@@ -226,6 +234,7 @@ refill(app.game.drawMode);
 
 currentStats = () => app.stats;
 let savedShare: ShareState | undefined = app.stats.share;
+let savedDim = app.dim;
 
 /**
  * Writes what changed: new lines for the statistics log (then reads the log
@@ -245,6 +254,10 @@ function saveIfChanged(): void {
     shareIfAgreed();
   }
   syncCulprits();
+  if (app.dim !== savedDim) {
+    savedDim = app.dim;
+    saveSettings(statsFile, { dim: app.dim });
+  }
   if (app.stats.share !== savedShare) {
     savedShare = app.stats.share;
     if (savedShare) saveShare(statsFile, savedShare);
@@ -254,13 +267,19 @@ function saveIfChanged(): void {
 }
 
 /**
- * Rates lost deals in the background, one at a time, newest first: a few
- * seconds each on a worker of its own. One left unrated when soliterminal
- * quit is rated on a later run.
+ * Rates finished games' deals in the background, one at a time, newest
+ * first: a few seconds each on a worker of its own. A deal is rated once:
+ * its other games take the level it was given. One left unrated when
+ * soliterminal quit is rated on a later run.
  */
 let rating: GameRecord | undefined;
 function rateIfNeeded(): void {
   if (rating) return;
+  // Games of a deal rated already take its level at once, wherever they are in the list.
+  for (const g of app.stats.games) {
+    const known = g.level === undefined ? dealLevel(app.stats, g) : undefined;
+    if (known !== undefined) app = applyRating(app, g.id, known);
+  }
   const game = unrated(app.stats);
   if (!game) return;
   rating = game;
@@ -395,12 +414,18 @@ function frame(): ScreenBuffer {
   if (cols < MIN_WIDTH || rows < needRows) {
     return renderNotice(cols, rows, ['Window too small', `Needs ${MIN_WIDTH}x${needRows}, now ${cols}x${rows}.`]);
   }
-  return renderKlondike(app.game, viewOf(app, Date.now()), { ascii, compact: app.compact, width: cols, height: rows });
+  return renderKlondike(app.game, viewOf(app, Date.now()), { ascii, compact: app.compact, plainSuits: app.dim > 0, width: cols, height: rows });
 }
 
+let shownDim: DimLevel | undefined;
 function render(): void {
   const next = frame();
-  const out = diff(shown, next, theme);
+  // Other colors for every cell: draw the whole screen afresh.
+  if (app.dim !== shownDim) {
+    shownDim = app.dim;
+    shown = undefined;
+  }
+  const out = diff(shown, next, themeFor(app.dim));
   if (out) stdout.write(out);
   shown = next;
 }

@@ -1,12 +1,12 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { type App, CEREMONY_MS, DEFEAT_MS, abandon, choiceKey, animating, applyAhead, applyDeepVerdict, applyVerdict, createApp, withCulprits, handleKey, liveSuspect, playTime, redealsUsed, slackCheck, stampDialog, tick, viewOf } from '../src/app.ts';
-import { lossId, statsFor } from '../src/stats.ts';
+import { type GameRecord, lossId, statsFor } from '../src/stats.ts';
 import { deal, draw, isWon, pile, positionKey } from '../src/core/klondike.ts';
 import { normalizeKey } from '../src/ui/input.ts';
 import { renderDeals } from '../src/ui/help.ts';
 import { MIN_WIDTH, minScreenHeight, renderKlondike, screenHeight } from '../src/ui/layout.ts';
-import { board, labels } from './helpers.ts';
+import { board, cards, labels } from './helpers.ts';
 
 /** A dealer that hands out 1000, 1001, … and does not claim they are winnable. */
 const seeds = () => {
@@ -27,7 +27,7 @@ function press(app: App, ...keys: string[]): App {
 const run = (s: ReturnType<typeof board>) => createApp(s);
 
 /** The esc menu, top to bottom. */
-const MENU = ['back', 'new', 'restart', 'draw', 'hint', 'deals', 'stats', 'help', 'quit'] as const;
+const MENU = ['back', 'new', 'restart', 'draw', 'hint', 'deals', 'stats', 'help', 'lights', 'quit'] as const;
 /** The keys that choose an item from the esc menu. */
 const menu = (item: (typeof MENU)[number]): string[] => ['escape', ...Array<string>(MENU.indexOf(item)).fill('down'), 'enter'];
 
@@ -1202,6 +1202,54 @@ describe('losing and trying again', () => {
   });
 });
 
+describe('dimming the screen', () => {
+  test('b steps darker and back to normal, and new deals keep it', () => {
+    let app = createApp(deal(5));
+    const steps = [];
+    for (let i = 0; i < 4; i++) {
+      app = press(app, 'b');
+      steps.push(app.dim);
+    }
+    assert.deepEqual(steps, [1, 2, 3, 0]);
+    app = press(app, 'b', 'b');
+    assert.match(app.message, /dimmer\. b again for darker/);
+    assert.equal(press(app, ...menu('new')).dim, 2);
+  });
+
+  test('the menu offers the next step too', () => {
+    const app = press(createApp(deal(5)), 'escape');
+    assert.ok(viewOf(app, 0).dialog!.choices.includes('Lights: dim (b)'));
+    assert.equal(press(app, 'l').dim, 1);
+  });
+});
+
+describe('hints counted', () => {
+  // 7♦ from the waste onto 8♠ is the solver's move.
+  const position = () => board({ stock: '2C', waste: '7D', tableau: ['| 8S'] });
+  const hinted = () => {
+    const app = createApp(position());
+    return applyVerdict(app, app.version, 'winnable', { from: { kind: 'talon' }, to: { kind: 'tableau', index: 0 }, card: cards('7D')[0]!, count: 1 });
+  };
+
+  test('each position counts once, however often its hint is asked for', () => {
+    let app = press(hinted(), '?', 'enter');
+    assert.match(app.message, /Hint/);
+    assert.equal(app.hints, 1);
+    app = press(app, '?', 'enter', '?', 'enter');
+    assert.equal(app.hints, 1);
+    // Asked and declined: nothing shown, nothing counted.
+    assert.equal(press(hinted(), '?', 'escape').hints, 0);
+  });
+
+  test('the hints go on record with the game, won or lost', () => {
+    let app = press(hinted(), '?', 'enter', 'w', 'a');
+    assert.equal(app.hints, 1);
+    app = applyVerdict(app, app.version, 'lost');
+    assert.equal(app.stats.games[0]!.hints, 1);
+    assert.equal(press(app, 'z').hints, 1); // going back keeps them for the next try
+  });
+});
+
 describe('the deals screen', () => {
   /** Opens the deals screen from the menu, putting back any cards in hand first. */
   const open = (app: App) => press(app.held ? press(app, 'escape') : app, ...menu('deals'));
@@ -1269,10 +1317,25 @@ describe('the deals screen', () => {
     const g = (seed: number, extra: object) => ({ id: `0000000${seed}`, seed, drawMode: 1 as const, result: 'lost' as const, ms: 60_000, moves: 40, at: 1, ...extra });
     const games = [g(1, { lostAt: 38, level: 3 }), g(2, { level: 1 }), g(3, {}), g(4, { lostAt: 0, level: 0 })];
     const text = renderDeals(80, 24, games, { typed: '', index: 0, drawMode: 1 }, { seed: 9, drawMode: 1, ms: 0, moves: 0, playing: false }).toText();
-    assert.match(text, /1 +1 +lost @38 +01:00 +40 +hard/);
-    assert.match(text, /2 +1 +gave up +01:00 +40 +easy/);
-    assert.match(text, /3 +1 +gave up +01:00 +40 +…/); // still being rated
-    assert.match(text, /4 +1 +no win +01:00 +40 +\?/);
+    assert.match(text, /1 +1 +lost @38 +01:00 +40 +0 +hard/);
+    assert.match(text, /2 +1 +gave up +01:00 +40 +0 +easy/);
+    assert.match(text, /3 +1 +gave up +01:00 +40 +0 +…/); // still being rated
+    assert.match(text, /4 +1 +no win +01:00 +40 +0 +\?/);
+  });
+
+  test('a win says how often the deal was lost first, with the hints it took and the level of the deal', () => {
+    const g = (id: number, seed: number, extra: Pick<GameRecord, 'result'> & Partial<GameRecord>): GameRecord => ({ id: `0000000${id}`, seed, drawMode: 1, ms: 60_000, moves: 40, at: id, ...extra });
+    // Newest first: deal 5 lost twice, then won; deal 6 won straight away.
+    const games: GameRecord[] = [
+      g(4, 6, { result: 'won' as const, redeals: 0 }),
+      g(3, 5, { result: 'won' as const, redeals: 2, hints: 7, level: 3 }),
+      g(2, 5, { result: 'lost' as const, lostAt: 30, level: 3, hints: 4 }),
+      g(1, 5, { result: 'lost' as const, lostAt: 20, level: 3 }),
+    ];
+    const text = renderDeals(80, 24, games, { typed: '', index: 0, drawMode: 1 }, { seed: 9, drawMode: 1, ms: 0, moves: 0, playing: false }).toText();
+    assert.match(text, /5 +1 +won, 2 lost +01:00 +40 +2 +7 +hard/);
+    assert.match(text, /5 +1 +lost @30 +01:00 +40 +4 +hard/);
+    assert.match(text, /6 +1 +won +01:00 +40 +0 +0 +…/);
   });
 
   test('seeds stay 32-bit, esc leaves the game alone, and the screen draws', () => {

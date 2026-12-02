@@ -138,6 +138,13 @@ describe('saved game', () => {
     assert.equal('pid' in v1, false);
   });
 
+  test('the hints shown so far are kept with the game', () => {
+    const saved = roundTrip({ ...played(), hints: 3 });
+    assert.equal(saved.hints, 3);
+    assert.equal(resumeApp(replaySaved(saved)!, { play: saved.play, ms: saved.ms, now: 100_000, hints: saved.hints }).hints, 3);
+    assert.equal('hints' in roundTrip(played()), false);
+  });
+
   test('a game taken back to the deal still keeps its clock', () => {
     const back = resumeApp([deal(1)], { play: 'counted', ms: 42_000, now: 100_000 });
     assert.equal(playTime(back, 100_000), 42_000);

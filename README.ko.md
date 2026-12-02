@@ -119,6 +119,7 @@ npx soliterminal
 |---|---|
 | `z` | 되돌리기. 처음 배치까지 돌아갈 수 있습니다(`Backspace`도 같음) |
 | `Tab` | 큰 카드 / 작은 카드 전환 |
+| `b` | 화면을 한 단계씩 어둡게: dim, dimmer, darkest, 다시 normal. 다음 실행에도 유지 |
 | `?` (또는 `/`) | 힌트. 먼저 묻고, 솔버의 다음 수를 바로 보여 줍니다([힌트](#힌트) 참고) |
 | `Esc` | 메뉴 |
 | `x` | 종료 (먼저 묻습니다. 게임은 저장됩니다) |
@@ -136,6 +137,7 @@ npx soliterminal
 | Play a seed or a recent game | 시드 입력, 또는 지난 판 중에서 고르기 |
 | Statistics | 넘기는 방식별 기록 |
 | Keys and rules | 키 안내 |
+| Lights | 다음 단계로 어둡게 (`b`와 같음) |
 | Quit | 종료. 게임은 저장됩니다 |
 
 이긴 뒤 결과 창에도 Quit이 있고, 이때는 다음 실행 때 새 판이 시작됩니다. `Win 0%`
@@ -220,6 +222,7 @@ iTerm2, Windows Terminal, GNOME Terminal, Konsole). tmux에서는
 
 모든 판은 시드와 함께 기록되고, 통계는 이 기록에서 Draw 1과 Draw 3을 따로
 계산합니다. 판 수, 승리, 승률, 현재 연승과 최장 연승, 최단 시간, 최소 수가 나옵니다.
+판마다 힌트를 본 횟수도 함께 기록됩니다.
 
 판은 끝났을 때 기록됩니다. 이겼을 때, 졌다는 게 증명됐을 때(진 판으로 기록되고
 연승이 끊깁니다), 또는 끝내지 않고 다른 판으로 넘어갔을 때(역시 진 판)입니다. 졌다는
@@ -239,11 +242,12 @@ iTerm2, Windows Terminal, GNOME Terminal, Konsole). tmux에서는
    Seed                 Draw 1  (← → switches)
 
    Your games
-     Seed        Draw  Result     Time   Moves  Redeals Level   When
-   › 707746170   1     lost @86   06:40     86          hard    11-25 15:07
-     109483114   1     won        06:52    131    2             11-25 13:40
-     46732994    1     gave up    12:10     36          medium  11-25 11:50
-     3291647763  3     won        03:05     98    0             11-24 18:03
+     Seed       Draw  Result       Time  Moves Redeals Hints Level   When
+   › 707746170  1     won, 1 lost  06:40   152   3       2   hard    11-25 15:07
+     707746170  1     lost @86     04:40    86           1   hard    11-25 15:07
+     109483114  1     won          06:52   131   2       0   easy    11-25 13:40
+     46732994   1     gave up      12:10    36           0   medium  11-25 11:50
+     3291647763 3     won          03:05    98   0       0   easy    11-24 18:03
 
  Type a seed, or choose a game with ↑ ↓. Enter plays it; esc goes back.
  Playing another deal gives up seed 2902541007: it counts as a loss.
@@ -255,9 +259,12 @@ iTerm2, Windows Terminal, GNOME Terminal, Konsole). tmux에서는
 
 - **Result.** `lost @86`은 86수째(헤더의 Moves와 같은 기준)에 이길 수 없게 됐다는
   뜻입니다. `gave up`은 아직 이길 수 있었을지도 모르는 상태에서 그만둔 판, `no win`은
-  처음 배치부터 이길 수 없던 판입니다.
+  처음 배치부터 이길 수 없던 판입니다. `won, 1 lost`는 한 번 졌던 판을 이긴
+  기록입니다.
 - **Redeals.** 이긴 판에서 버린 카드 더미를 다시 뒤집은 횟수입니다.
-- **Level.** 진 판은 백그라운드의 남는 스레드에서 몇 초 동안 난이도를 매깁니다.
+- **Hints.** 힌트를 본 횟수입니다. 같은 상황에서 여러 번 봐도 한 번으로 셉니다.
+- **Level.** 판이 끝나면(이겼든 졌든) 백그라운드의 남는 스레드에서 몇 초 동안
+  난이도를 매깁니다. 같은 판의 기록은 모두 이 난이도를 함께 씁니다.
   솔버가 이기는 수순을 따라가며 지는 수가 섞인 지점과 이기는 수가 하나뿐인 지점을
   셉니다. `easy`, `medium`, `hard`로 표시되고, 계산 중에는 `…`가 나옵니다.
 
@@ -312,7 +319,7 @@ soliterminal --draw 3 --theme blue
 데이터는 `~/.local/state/soliterminal/`(`$XDG_STATE_HOME`이 있으면 그 아래), Windows는
 `%LOCALAPPDATA%\soliterminal\`에 있습니다. `games.jsonl`에 판 기록이 한 줄에 한
 판씩, `current.json`에 진행 중인 게임이, `culprits/`에 하고 있는 판을 지게 만든 수가,
-`share.json`에 공유 상태가 들어 있습니다.
+`settings.json`에 화면 밝기 단계가, `share.json`에 공유 상태가 들어 있습니다.
 예전 버전의 `stats.json`은 처음 실행할 때 `games.jsonl`로 옮겨지고, 원래 파일은 그대로
 남습니다.
 

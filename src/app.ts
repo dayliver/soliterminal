@@ -29,6 +29,7 @@ import { formatTime, formatWhen } from './ui/help.ts';
 import { MAX_BATCH, SHARE_EVERY, acceptShare, declineShare, finishedGames, markShared, shareDue, unsent } from './share.ts';
 import { STOCK_KEY, keyLabel, pileForKey } from './ui/keymap.ts';
 import type { CursorSpot, Dialog, View } from './ui/layout.ts';
+import { DIM_LEVELS, type DimLevel } from './ui/theme.ts';
 
 /**
  * Cards picked up and waiting for a destination. Without a `count`, how many
@@ -148,9 +149,15 @@ export interface App {
   readonly stalled: boolean;
   /** The first move of a win the solver found from position `version`. */
   readonly hint?: { readonly version: number; readonly move: SolverMove };
+  /** Hints shown in this play, one per position: asking again about the same one does not add. Restarts and going back keep them. */
+  readonly hints: number;
+  /** The position the last hint counted was for. */
+  readonly hintedVersion?: number;
   readonly ascii: boolean;
   /** Small cards (tab switches); kept across deals. */
   readonly compact: boolean;
+  /** How dark the screen is drawn (b steps through); kept across deals, and by the runner across runs. */
+  readonly dim: DimLevel;
   /** Draw mode for the next deal. */
   readonly nextDrawMode: DrawMode;
   readonly startedAt?: number;
@@ -241,6 +248,7 @@ export const DEFEAT_MS = 1_400;
 export interface AppOptions {
   readonly ascii?: boolean;
   readonly compact?: boolean;
+  readonly dim?: DimLevel;
   readonly verified?: boolean;
   /** Redeals for new deals; defaults to what `game` started with. */
   readonly redeals?: number;
@@ -250,6 +258,8 @@ export interface AppOptions {
   /** Carries on a play already named: see {@link App.gameId}. */
   readonly gameId?: string;
   readonly gameAt?: number;
+  /** Hints shown so far in the play carried on: see {@link App.hints}. */
+  readonly hints?: number;
 }
 
 export function createApp(game: KlondikeState, options: AppOptions = {}): App {
@@ -271,6 +281,7 @@ export function createApp(game: KlondikeState, options: AppOptions = {}): App {
     stalled: false,
     ascii: options.ascii ?? false,
     compact: options.compact ?? false,
+    dim: options.dim ?? 0,
     nextDrawMode: game.drawMode,
     showHelp: false,
     showStats: false,
@@ -280,6 +291,7 @@ export function createApp(game: KlondikeState, options: AppOptions = {}): App {
     outbox: [],
     canShare: options.canShare ?? false,
     play: 'fresh',
+    hints: options.hints ?? 0,
     gameId: options.gameId ?? newGameId(),
     ...(options.gameAt === undefined ? {} : { gameAt: options.gameAt }),
     choice: 0,
@@ -366,6 +378,7 @@ function menuSpec(app: App): DialogSpec {
       { label: 'Play a seed or a recent game', act: (a) => openDeals(close(a)) },
       { label: 'Statistics', act: (a) => ({ ...close(a), held: undefined, showStats: true }) },
       { label: 'Keys and rules', act: (a) => ({ ...close(a), showHelp: true }) },
+      { label: `Lights: ${DIM_LEVELS[nextDim(app.dim)]} (b)`, act: (a) => dimmer(close(a)) },
       { label: 'Quit (your game is kept)', act: quitNow },
     ],
     cancel: close,
@@ -608,7 +621,7 @@ function winIfDone(app: App, now: number): App {
   let { stats, play, lastWin, outbox } = app;
   if (play !== 'won') {
     const id = { id: app.gameId, seed: app.game.seed, at: app.gameAt ?? now, limit: dealLimit(app) };
-    const r = recordWin(stats, app.game.drawMode, ms, app.game.moves, { ...id, redeals: redealsUsed([...app.history, app.game]) });
+    const r = recordWin(stats, app.game.drawMode, ms, app.game.moves, { ...id, redeals: redealsUsed([...app.history, app.game]), hints: app.hints });
     stats = r.stats;
     lastWin = r.record;
     outbox = [...outbox, { game: r.game }];
@@ -690,7 +703,7 @@ export function abandon(app: App, now = Date.now()): App {
 function gameEnd(app: App, now: number): GameEnd {
   // A loss proven while playing says which move lost it: the one after the last winnable position.
   const lostAt = app.status === 'lost' ? (app.lastWinnable ? app.lastWinnable.history.length + 1 : 0) : undefined;
-  return { id: app.gameId, seed: app.game.seed, ms: Math.round(playTime(app, now)), moves: app.game.moves, at: app.gameAt ?? now, limit: dealLimit(app), lostAt };
+  return { id: app.gameId, seed: app.game.seed, ms: Math.round(playTime(app, now)), moves: app.game.moves, at: app.gameAt ?? now, limit: dealLimit(app), lostAt, hints: app.hints };
 }
 
 /** A new position: the solver's earlier answer no longer applies. */
@@ -936,7 +949,9 @@ function showHint(app: App): App {
     move.to.kind === 'foundation'
       ? `its foundation (${keyLabel({ kind: 'auto-foundation' })})`
       : `${pileName(pile.tableau(move.to.index))} (${keyLabel(pile.tableau(move.to.index))})`;
-  const base = { ...app, held: undefined };
+  // Each position's hint counts once, however often it is asked for.
+  const counted = app.hintedVersion === app.version ? {} : { hints: app.hints + 1, hintedVersion: app.version };
+  const base = { ...app, ...counted, held: undefined };
   switch (move.from.kind) {
     case 'talon': {
       const message = sameCard(g.waste.at(-1), move.card)
@@ -979,7 +994,7 @@ function toFoundation(app: App, now: number): App {
 }
 
 function fresh(app: App, game: KlondikeState, verified: boolean, message: string): App {
-  const next = createApp(game, { ascii: app.ascii, compact: app.compact, verified, redeals: app.redeals, stats: app.stats, canShare: app.canShare });
+  const next = createApp(game, { ascii: app.ascii, compact: app.compact, dim: app.dim, verified, redeals: app.redeals, stats: app.stats, canShare: app.canShare });
   return { ...next, outbox: app.outbox, version: app.version + 1, nextDrawMode: app.nextDrawMode, message };
 }
 
@@ -1002,7 +1017,7 @@ function restart(app: App, now: number): App {
   // The same deal goes through the same positions: what is known about them, and what lost it, still holds.
   const start = fresh(app, deal(app.game.seed, app.game.drawMode, app.redeals), app.verified, 'Same deal, from the start.');
   const next = recall({ ...start, known: app.known, culprits: app.culprits, culpritOutbox: app.culpritOutbox }, now);
-  return app.play === 'counted' ? { ...next, play: 'counted', gameId: app.gameId, ...(app.gameAt === undefined ? {} : { gameAt: app.gameAt }) } : next;
+  return app.play === 'counted' ? { ...next, play: 'counted', gameId: app.gameId, hints: app.hints, ...(app.gameAt === undefined ? {} : { gameAt: app.gameAt }) } : next;
 }
 
 /** Restart, after asking; not before a move, and not once the deal is won. */
@@ -1029,6 +1044,15 @@ function backToWinnable(app: App, now: number): App {
     playingOn: false,
     message: 'Back to the last winnable position.',
   };
+}
+
+const nextDim = (d: DimLevel): DimLevel => ((d + 1) % DIM_LEVELS.length) as DimLevel;
+
+/** b: one step darker, and from the darkest back to normal. */
+function dimmer(app: App): App {
+  const dim = nextDim(app.dim);
+  const message = dim === 0 ? 'Lights back to normal.' : dim === 3 ? 'Lights: darkest. b again for normal.' : `Lights: ${DIM_LEVELS[dim]}. b again for darker.`;
+  return { ...app, dim, message };
 }
 
 const STOCK = { kind: 'stock' } as const;
@@ -1256,6 +1280,8 @@ function press(app: App, key: string, now: number, dealer: Dealer): App {
       return { ...app, dialog: 'menu' };
     case 'tab':
       return { ...app, compact: !app.compact, message: app.compact ? 'Large cards.' : 'Compact cards. Tab for large ones.' };
+    case 'b':
+      return dimmer(app);
     case 'z':
     case 'backspace': {
       const prev = app.history[app.history.length - 1];

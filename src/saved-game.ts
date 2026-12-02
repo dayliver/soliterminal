@@ -40,6 +40,8 @@ export interface SavedGame {
   readonly steps: readonly Step[];
   /** How many steps in the last position known to be winnable lies, for z after a loss. Absent: the deal. */
   readonly winnable?: number;
+  /** Hints shown so far in this play. Absent: none. */
+  readonly hints?: number;
 }
 
 /** Where the game in progress lives: SOLITERMINAL_GAME if set, else next to the statistics. */
@@ -114,6 +116,7 @@ export function snapshot(app: App, now: number): SavedGame | undefined {
     ms: Math.round(playTime(app, now)),
     steps,
     ...(w === undefined ? {} : { winnable: w }),
+    ...(app.hints > 0 ? { hints: app.hints } : {}),
   };
 }
 
@@ -164,6 +167,7 @@ export function parseSavedGame(data: unknown): SavedGame | undefined {
     ms: typeof o.ms === 'number' && o.ms >= 0 ? o.ms : 0,
     steps: o.steps,
     ...(Number.isInteger(o.winnable) && (o.winnable as number) >= 0 && (o.winnable as number) <= o.steps.length ? { winnable: o.winnable as number } : {}),
+    ...(Number.isInteger(o.hints) && (o.hints as number) > 0 ? { hints: o.hints as number } : {}),
   };
 }
 

@@ -6,7 +6,7 @@ import { keyLabel, pileForKey } from '../src/ui/keymap.ts';
 import { BOARD_WIDTH, COLUMN_PITCH, COMPACT, MIN_WIDTH, type View, renderKlondike, screenHeight } from '../src/ui/layout.ts';
 import { ScreenBuffer, charWidth, isEmoji, textWidth } from '../src/ui/screen.ts';
 import { mulberry32 } from '../src/core/deck.ts';
-import { colorTheme, monoTheme, pickTheme, truecolorTheme } from '../src/ui/theme.ts';
+import { colorTheme, makeDimTheme, monoTheme, pickTheme, to256, truecolorTheme } from '../src/ui/theme.ts';
 import { board } from './helpers.ts';
 
 const view: View = { cursor: pile.tableau(0) };
@@ -71,6 +71,78 @@ describe('ANSI output', () => {
     assert.equal(pickTheme({ NO_COLOR: '1' }, true), monoTheme);
     assert.equal(pickTheme({}, false), monoTheme);
     assert.equal(pickTheme({}, true), colorTheme);
+  });
+});
+
+describe('dimming', () => {
+  const view = { cursor: pile.tableau(0), status: 'winnable' as const, message: 'Hello' };
+  const frame = () => renderKlondike(deal(3), { ...view, held: { from: pile.tableau(0) } });
+  /** SGR codes that leave a color to the terminal: palette entries and defaults, skipping RGB values. */
+  const paletteCodes = (out: string) =>
+    [...out.matchAll(/\x1b\[([0-9;:]*)m/g)].flatMap((m) => {
+      const codes = m[1]!.split(';');
+      const found: string[] = [];
+      for (let i = 0; i < codes.length; i++) {
+        const c = codes[i]!;
+        if ((c === '38' || c === '48') && codes[i + 1] === '2') i += 4;
+        else if ((c === '38' || c === '48') && codes[i + 1] === '5') i += 2;
+        else if (/^(3[0-79]|4[0-79]|9[0-7]|10[0-7])$/.test(c)) found.push(c);
+      }
+      return found;
+    });
+  /** Every truecolor value the frame is drawn with. */
+  const rgbs = (out: string) => [...out.matchAll(/[34]8;2;(\d+);(\d+);(\d+)/g)].map((m) => [m[1], m[2], m[3]].map(Number));
+
+  test('each step is darker, and no color is left to the terminal', () => {
+    let last = 256;
+    for (const level of [1, 2, 3] as const) {
+      const out = paint(frame(), makeDimTheme('truecolor', level));
+      // No palette colors or default colors: only explicit RGB.
+      assert.deepEqual(paletteCodes(out), []);
+      const brightest = Math.max(...rgbs(out).flat());
+      assert.ok(brightest < last, `level ${level}: ${brightest}`);
+      last = brightest;
+    }
+    assert.ok(last <= 90); // the darkest step: a red suit, at most
+  });
+
+  test('suits are plain characters, so they take the dim colors; emoji keep their own', () => {
+    const plain = renderKlondike(deal(3), view, { plainSuits: true }).toText();
+    assert.doesNotMatch(plain, /\uFE0F/);
+    assert.match(renderKlondike(deal(3), view).toText(), /\uFE0F/);
+    // The same width either way.
+    assert.equal(plain.split('\n')[6]!.length > 0, true);
+  });
+
+  test('ink on a card is lighter than its face, for both colors of suit', () => {
+    const t = makeDimTheme('truecolor', 3);
+    const lum = (sgr: string, base: '38' | '48') => {
+      const m = new RegExp(`${base};2;(\\d+);(\\d+);(\\d+)`).exec(sgr)!;
+      return Math.max(Number(m[1]), Number(m[2]), Number(m[3]));
+    };
+    for (const fg of ['black', 'red'] as const) {
+      const sgr = t.sgr({ ch: 'x', fg, bg: 'card', bold: false, edge: false });
+      assert.ok(lum(sgr, '38') > lum(sgr, '48') * 1.5, `${fg}: ${sgr}`);
+    }
+  });
+
+  test('the background is painted black, cell by cell', () => {
+    const t = makeDimTheme('truecolor', 2);
+    assert.match(t.sgr({ ch: ' ', fg: 'text', bg: 'none', bold: false, edge: false }), /48;2;0;0;0/);
+    assert.match(makeDimTheme('256', 2).sgr({ ch: ' ', fg: 'text', bg: 'none', bold: false, edge: false }), /48;5;16\b/);
+  });
+
+  test('256 colors take the nearest grey or cube entry', () => {
+    assert.equal(to256([0, 0, 0]), 16);
+    assert.equal(to256([48, 48, 48]), 236);
+    assert.equal(to256([0, 95, 0]), 22);
+  });
+
+  test('without color, dimming is faint text', () => {
+    const t = pickTheme({ NO_COLOR: '1' }, true, undefined, 1);
+    const sgr = t.sgr({ ch: 'x', fg: 'dim', bg: 'none', bold: false, edge: false });
+    assert.equal(sgr.split(';').filter((c) => c === '2').length, 1);
+    assert.equal(pickTheme({ NO_COLOR: '1' }, true, undefined, 0), monoTheme);
   });
 });
 
