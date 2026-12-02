@@ -1,8 +1,11 @@
-# Publishes to npm when a version tag (v1.2.3) is pushed, with npm's trusted
-# publishing: npm checks that the release comes from this workflow in this
+# Stages a release on npm when a version tag (v1.2.3) is pushed, with npm's
+# trusted publishing: npm checks that it comes from this workflow in this
 # repository, so no token is stored anywhere, and the package gets provenance.
+# A staged release goes public only once the maintainer approves it with 2FA,
+# on npmjs.com or with `npm stage approve <id>`; the id is in this job's log.
 # Set up once on npmjs.com: soliterminal > Settings > Trusted Publisher >
-# GitHub Actions, repository dayliver/soliterminal, workflow publish.yml.
+# GitHub Actions, repository dayliver/soliterminal, workflow publish.yml,
+# permission npm stage publish only.
 name: Publish to npm
 
 on:
@@ -24,7 +27,7 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
 
-      # Trusted publishing needs npm 11.5.1 or later.
+      # Trusted publishing and staging need a recent npm.
       - run: npm install -g npm@latest
 
       - name: The tag matches package.json
@@ -48,4 +51,4 @@ jobs:
 
       # prepublishOnly runs the type check, the tests and the build first.
       - if: steps.published.outputs.done != 'true'
-        run: npm publish
+        run: npm stage publish
