@@ -56,11 +56,18 @@
 
 ## 설치
 
-[Node.js](https://nodejs.org) 20 이상이 필요합니다.
+[Node.js](https://nodejs.org) 20 이상이 필요합니다. 전역 설치를 권장합니다. 어느
+폴더에서나 `soliterminal`만 입력하면 게임이 시작됩니다.
 
 ```sh
 npm install -g soliterminal
 soliterminal
+```
+
+최신 버전으로 업데이트하려면:
+
+```sh
+npm install -g soliterminal@latest
 ```
 
 설치 없이 바로 해 보려면:

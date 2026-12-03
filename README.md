@@ -62,11 +62,18 @@ dependencies, and your game waits for you whenever you have to go.
 
 ## Install
 
-soliterminal needs [Node.js](https://nodejs.org) 20 or later.
+soliterminal needs [Node.js](https://nodejs.org) 20 or later. A global install
+is recommended: `soliterminal` then starts the game from any folder.
 
 ```sh
 npm install -g soliterminal
 soliterminal
+```
+
+To update to the latest version:
+
+```sh
+npm install -g soliterminal@latest
 ```
 
 Or try it without installing:
