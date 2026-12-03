@@ -147,9 +147,10 @@ export interface App {
    * The places the cards in hand may go, offered when an automatic move
    * (Enter, or the same key twice) has more than one: their keys light up,
    * the arrows move between them only, and Enter takes the one the cursor is
-   * on. Good while `held` is the very hand they were offered for.
+   * on. Good while `held` is the very hand they were offered for. `home` is
+   * where the cursor goes back to once that hand is empty.
    */
-  readonly targets?: { readonly held: Held; readonly to: readonly PileId[] };
+  readonly targets?: { readonly held: Held; readonly to: readonly PileId[]; readonly home: CursorSpot };
   readonly message: string;
   readonly stall: Stall;
   /** The player went through the whole stock without a move: the game says a move is there. */
@@ -1040,11 +1041,22 @@ const orList = (items: readonly string[]): string =>
  */
 function offerTargets(app: App, from: PileId, count: number | undefined, to: readonly PileId[]): App {
   const held: Held = { from, count };
-  const next: App = { ...app, held, cursor: to[0]!, selected: undefined, targets: { held, to } };
+  // As when picking up: a foundation key leaves the cursor where it was.
+  const home = from.kind === 'foundation' ? app.cursor : from;
+  const next: App = { ...app, held, cursor: to[0]!, selected: undefined, targets: { held, to, home } };
   const keys = orList(to.map((p) => keyLabel(p)));
   const warning = heldWarning(next);
   const ask = `Where to: ${keys}? Its key, or arrows and Enter.`;
   return { ...next, message: warning ? `${warning} ${ask}` : ask };
+}
+
+/**
+ * The cursor only visits the offered places: once the cards are placed or put
+ * back it returns to where they came from, unless the key sent it elsewhere.
+ */
+function cursorHome(before: App, after: App): App {
+  const done = liveTargets(before) !== undefined && after.held === undefined && after.targets === before.targets;
+  return done && sameSpot(before.cursor, after.cursor) ? { ...after, cursor: before.targets!.home } : after;
 }
 
 /** Moves the cursor to the next or the previous offered place, in the order they were offered. */
@@ -1351,7 +1363,7 @@ function handleDialog(app: App, key: string, dealer: Dealer, now: number): App {
  * both are passed in so tests stay deterministic.
  */
 export function handleKey(app: App, key: string, now: number, dealer: Dealer): App {
-  return stampDialog(app, trackColumn(app, press(app, key, now, dealer)), now);
+  return stampDialog(app, trackColumn(app, cursorHome(app, press(app, key, now, dealer))), now);
 }
 
 function press(app: App, key: string, now: number, dealer: Dealer): App {

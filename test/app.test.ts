@@ -256,6 +256,23 @@ describe('cursor', () => {
     assert.equal(labels(press(asked, 'right', 'w').game.tableau[1]!.up), '8C 7D');
   });
 
+  test('however the question is answered, the cursor goes back to where the cards came from', () => {
+    // 7♦ on a fits on 8♠ (f) and on 8♣ (j); the cursor waits on f meanwhile.
+    const s = board({ tableau: ['2C | 7D', '| 2H', '| 2D', '| 8S', '| 3H', '| 3D', '| 8C'] });
+    for (const ask of [['a', 'a'], ['enter']]) {
+      const asked = press(run(s), ...ask);
+      assert.deepEqual(asked.cursor, pile.tableau(3));
+      for (const keys of [['j'], ['f'], ['enter'], ['right', 'enter'], ['right', 'space'], ['right', 'f'], ['a'], ['escape'], ['right', 'escape']]) {
+        const app = press(asked, ...keys);
+        assert.deepEqual([app.held, app.cursor], [undefined, pile.tableau(0)], keys.join(' '));
+      }
+      // A place that does not take them is still where the player pointed.
+      assert.deepEqual(press(asked, 'd').cursor, pile.tableau(2));
+    }
+    const waste = press(run(board({ waste: '7D', tableau: ['| 8S', '| 8C'] })), 'w', 'w', 's');
+    assert.deepEqual(waste.cursor, pile.waste);
+  });
+
   test('one place to go, or empty columns that all come to the same: no question', () => {
     // Only 8♠ takes 7♦.
     assert.equal(press(run(board({ waste: '7D', tableau: ['| 8S'] })), 'w', 'enter').history.length, 1);
