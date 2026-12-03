@@ -78,8 +78,8 @@ or `%LOCALAPPDATA%\soliterminal`):
   position proven lost stays lost.
 - `current.json` is the game in progress. It is one file, and the last window to
   save wins. Losing an unfinished game from another window is accepted.
-- `settings.json` holds choices that outlast a game: for now the dim level
-  (`b`). It is rewritten whole whenever it changes; the last window wins.
+- `settings.json` holds choices that outlast a game: the dim level (`b`)
+  and the card animation (`v`). It is rewritten whole whenever it changes; the last window wins.
 - `share.json` records where sharing stands. It is rewritten whole through a
   temporary file.
 - An older `stats.json` is moved into the log once, only when there is no log

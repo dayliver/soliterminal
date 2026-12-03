@@ -124,6 +124,7 @@ npx soliterminal
 | `z` | 되돌리기. 처음 배치까지 돌아갈 수 있습니다(`Backspace`도 같음) |
 | `Tab` | 큰 카드 / 작은 카드 전환 |
 | `b` | 화면을 한 단계씩 어둡게: dim, dimmer, darkest, 다시 normal. 다음 실행에도 유지 |
+| `v` | 카드 애니메이션 켜기/끄기. 움직이는 동안에도 키가 바로 먹습니다. 다음 실행에도 유지 |
 | `?` (또는 `/`) | 힌트. 먼저 묻고, 솔버의 다음 수를 바로 보여 줍니다([힌트](#힌트) 참고) |
 | `Esc` | 메뉴 |
 | `x` | 종료 (먼저 묻습니다. 게임은 저장됩니다) |
@@ -142,6 +143,7 @@ npx soliterminal
 | Statistics | 넘기는 방식별 기록 |
 | Keys and rules | 키 안내 |
 | Lights | 다음 단계로 어둡게 (`b`와 같음) |
+| Animation on / off | 카드 애니메이션 켜기/끄기 (`v`와 같음) |
 | Quit | 종료. 게임은 저장됩니다 |
 
 이긴 뒤 결과 창에도 Quit이 있고, 이때는 다음 실행 때 새 판이 시작됩니다. `Win 0%`
@@ -323,7 +325,7 @@ soliterminal --draw 3 --theme blue
 데이터는 `~/.local/state/soliterminal/`(`$XDG_STATE_HOME`이 있으면 그 아래), Windows는
 `%LOCALAPPDATA%\soliterminal\`에 있습니다. `games.jsonl`에 판 기록이 한 줄에 한
 판씩, `current.json`에 진행 중인 게임이, `culprits/`에 하고 있는 판을 지게 만든 수가,
-`settings.json`에 화면 밝기 단계가, `share.json`에 공유 상태가 들어 있습니다.
+`settings.json`에 화면 밝기 단계와 애니메이션 켜짐 여부가, `share.json`에 공유 상태가 들어 있습니다.
 예전 버전의 `stats.json`은 처음 실행할 때 `games.jsonl`로 옮겨지고, 원래 파일은 그대로
 남습니다.
 

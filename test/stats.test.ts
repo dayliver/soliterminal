@@ -84,11 +84,11 @@ describe('settings', () => {
     const dir = mkdtempSync(join(tmpdir(), 'soliterminal-'));
     try {
       const stats = join(dir, 'games.jsonl');
-      assert.deepEqual(loadSettings(stats), { dim: 0 });
-      assert.equal(saveSettings(stats, { dim: 2 }), true);
-      assert.deepEqual(loadSettings(stats), { dim: 2 });
+      assert.deepEqual(loadSettings(stats), { dim: 0, motion: true });
+      assert.equal(saveSettings(stats, { dim: 2, motion: false }), true);
+      assert.deepEqual(loadSettings(stats), { dim: 2, motion: false });
       writeFileSync(join(dir, 'settings.json'), '{"dim":9}');
-      assert.deepEqual(loadSettings(stats), { dim: 0 });
+      assert.deepEqual(loadSettings(stats), { dim: 0, motion: true });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

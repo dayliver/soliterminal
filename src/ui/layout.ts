@@ -1,5 +1,6 @@
 import { type Card, colorOf, rankGlyph, rankLabel, suitGlyph, suitLabel } from '../core/card.ts';
 import { type KlondikeState, type PileId, TABLEAU_COLUMNS, pile, samePile } from '../core/klondike.ts';
+import { flightBetween } from './flight.ts';
 import { keyLabel } from './keymap.ts';
 import { type Bg, ScreenBuffer, textWidth } from './screen.ts';
 import { type ModeStats, winRate } from '../stats.ts';
@@ -36,6 +37,8 @@ export interface View {
   readonly celebration?: number;
   /** Milliseconds into the shake that follows a proven loss; it holds at its end while the dialog is up. */
   readonly defeat?: number;
+  /** Cards gliding from where they lay in `before`, `progress` (0 to 1) of the way there. */
+  readonly flight?: { readonly before: KlondikeState; readonly progress: number };
   /** The record for this draw mode, shown in the divider above the status bar. */
   readonly record?: ModeStats;
   /** When this deal was last lost, if it was: shown in the divider. */
@@ -144,6 +147,9 @@ export function renderKlondike(state: KlondikeState, view: View, options: Layout
   const buf = new ScreenBuffer(width, height);
   const left = Math.floor((width - geo.board) / 2);
   const colX = (i: number) => left + i * geo.pitch;
+  // While cards glide, the board is drawn without them, and they are drawn over it.
+  const flight = view.flight && flightBetween(view.flight.before, state);
+  const lying = flight?.rest ?? state;
 
   // --- card primitives -----------------------------------------------------
   const suitFg = (card: Card) => (colorOf(card) === 'red' ? 'red' : 'black');
@@ -224,8 +230,8 @@ export function renderKlondike(state: KlondikeState, view: View, options: Layout
 
   // --- top row: stock, waste, foundations ----------------------------------
   key(colX(0), ROW.topKeys, { kind: 'stock' });
-  if (state.stock.length > 0) back(colX(0), ROW.topCards, state.stock.length);
-  else slot(colX(0), ROW.topCards, state.waste.length > 0 ? redealMark(state.redealsLeft, g) : ' ');
+  if (lying.stock.length > 0) back(colX(0), ROW.topCards, lying.stock.length);
+  else slot(colX(0), ROW.topCards, lying.waste.length > 0 ? redealMark(state.redealsLeft, g) : ' ');
   // Redeals left, always in view just under the stock: ↺3, red once none are left.
   if (Number.isFinite(state.redealsLeft)) {
     const mark = g.recycle + Math.min(state.redealsLeft, 99);
@@ -234,14 +240,16 @@ export function renderKlondike(state: KlondikeState, view: View, options: Layout
   }
 
   key(colX(1), ROW.topKeys, pile.waste);
-  const fan = state.waste.slice(state.drawMode === 3 ? -3 : -1);
-  if (fan.length === 0) slot(colX(1), ROW.topCards, ' ');
-  let fx = colX(1);
-  fanPieces(fan, look, colX(3) - colX(1) - 1).forEach((text, i) => {
-    fx = buf.put(fx, ROW.topCards, text, { fg: suitFg(fan[i]!), bg: 'card', bold: true });
-  });
+  const fanOf = (waste: readonly Card[]) => waste.slice(state.drawMode === 3 ? -3 : -1);
+  const piecesOf = (fan: readonly Card[]) => fanPieces(fan, look, colX(3) - colX(1) - 1);
+  const drawFan = (x: number, y: number, fan: readonly Card[]) =>
+    piecesOf(fan).forEach((text, i) => {
+      x = buf.put(x, y, text, { fg: suitFg(fan[i]!), bg: 'card', bold: true });
+    });
+  if (lying.waste.length === 0) slot(colX(1), ROW.topCards, ' ');
+  drawFan(colX(1), ROW.topCards, fanOf(lying.waste));
 
-  state.foundations.forEach((foundation, i) => {
+  lying.foundations.forEach((foundation, i) => {
     const x = colX(3 + i);
     key(x, ROW.topKeys, pile.foundation(i));
     const top = foundation.at(-1);
@@ -250,7 +258,7 @@ export function renderKlondike(state: KlondikeState, view: View, options: Layout
   });
 
   // --- tableau -------------------------------------------------------------
-  state.tableau.forEach((col, i) => {
+  lying.tableau.forEach((col, i) => {
     const x = colX(i);
     key(x, ROW.tableauKeys, pile.tableau(i));
     let y = ROW.tableau;
@@ -265,6 +273,37 @@ export function renderKlondike(state: KlondikeState, view: View, options: Layout
     col.up.forEach((c, j) => card(x, y++, c, j < col.up.length - 1, j === chosen));
   });
 
+  // --- cards on their way --------------------------------------------------
+  if (flight && view.flight) {
+    const { cards, from, to } = flight;
+    /** Where the top `cards.length` cards of a pile start. */
+    const spot = (s: KlondikeState, at: CursorSpot): readonly [number, number] => {
+      switch (at.kind) {
+        case 'stock':
+          return [colX(0), ROW.topCards];
+        case 'waste': {
+          const pieces = piecesOf(fanOf(s.waste));
+          return [colX(1) + pieces.slice(0, Math.max(0, pieces.length - cards.length)).reduce((w, p) => w + textWidth(p), 0), ROW.topCards];
+        }
+        case 'foundation':
+          return [colX(3 + at.index), ROW.topCards];
+        case 'tableau': {
+          const col = s.tableau[at.index]!;
+          return [colX(at.index), ROW.tableau + downRows(col.down.length, fold) + col.up.length - cards.length];
+        }
+      }
+    };
+    const [x0, y0] = spot(view.flight.before, from);
+    const [x1, y1] = spot(state, to);
+    // Fast off the mark, slowing into place.
+    const t = 1 - (1 - Math.max(0, Math.min(1, view.flight.progress))) ** 2;
+    const x = Math.round(x0 + (x1 - x0) * t);
+    const y = Math.round(y0 + (y1 - y0) * t);
+    if (to.kind === 'stock') back(x, y);
+    else if (to.kind === 'waste') drawFan(x, y, fanOf(cards));
+    else cards.forEach((c, j) => card(x, y + j, c, j < cards.length - 1));
+  }
+
   // --- footer --------------------------------------------------------------
   const footer = height - FOOTER_ROWS;
   if (view.paused) buf.put(1, footer + 1, `${g.prompt} Paused. The clock waits until you come back.`, { fg: 'dim' });
@@ -272,15 +311,15 @@ export function renderKlondike(state: KlondikeState, view: View, options: Layout
   else if (view.message) buf.put(1, footer + 1, `${g.prompt} ${view.message}`, { fg: 'message' });
   buf.put(0, footer + 2, g.divider.repeat(width), { fg: 'dim' });
   if (view.record) drawRecord(buf, footer + 2, state.drawMode, view.record, view.lostBefore);
-  // The first items of each row fit MIN_WIDTH; the last one shows when the window has room.
+  // The first items of each row fit MIN_WIDTH; the rest show when the window has room.
   const status: [string, string][][] = [
     [['q', 'draw'], ['w', 'waste'], ['a-j', 'columns'], ['i', 'to foundation'], ['z', 'undo'], ['?', 'hint']],
-    [['arrows', 'select'], ['space', 'pick/drop'], ['tab', 'card size'], ['esc', 'menu'], ['x', 'quit']],
+    [['arrows', 'select'], ['space', 'pick/drop'], ['tab', 'card size'], ['esc', 'menu'], ['x', 'quit'], ['v', 'animation']],
   ];
   status.forEach((items, row) => {
     let x = 1;
-    items.forEach(([k, label], i) => {
-      if (i === items.length - 1 && x + k.length + 1 + label.length > width - 1) return;
+    items.forEach(([k, label]) => {
+      if (x + k.length + 1 + label.length > width) return;
       x = buf.put(x, footer + 3 + row, k, { fg: 'key' });
       x = buf.put(x, footer + 3 + row, ` ${label}  `, { fg: 'dim' });
     });

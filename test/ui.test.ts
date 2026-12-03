@@ -34,6 +34,10 @@ describe('ScreenBuffer', () => {
     assert.equal(buf.toText(), '한a');
     buf.put(1, 0, 'z'); // overwrite the right half
     assert.equal(buf.toText(), ' za');
+    const over = new ScreenBuffer(4, 1);
+    over.put(1, 0, '한');
+    over.put(0, 0, '글'); // its right half lands on the left half
+    assert.deepEqual([0, 1, 2].map((x) => over.get(x, 0).ch), ['글', '', ' ']);
     const edge = new ScreenBuffer(3, 1);
     edge.put(2, 0, '한'); // does not fit in the last cell
     assert.equal(edge.toText(), '');

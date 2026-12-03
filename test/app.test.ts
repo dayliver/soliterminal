@@ -27,7 +27,7 @@ function press(app: App, ...keys: string[]): App {
 const run = (s: ReturnType<typeof board>) => createApp(s);
 
 /** The esc menu, top to bottom. */
-const MENU = ['back', 'new', 'restart', 'draw', 'hint', 'deals', 'stats', 'help', 'lights', 'quit'] as const;
+const MENU = ['back', 'new', 'restart', 'draw', 'hint', 'deals', 'stats', 'help', 'lights', 'animation', 'quit'] as const;
 /** The keys that choose an item from the esc menu. */
 const menu = (item: (typeof MENU)[number]): string[] => ['escape', ...Array<string>(MENU.indexOf(item)).fill('down'), 'enter'];
 

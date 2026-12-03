@@ -86,7 +86,7 @@ export class ScreenBuffer {
     const i = y * this.width + x;
     // Writing over half of a wide character blanks the other half.
     if (this.#cells[i]!.ch === '' && x > 0) this.#cells[i - 1] = { ...this.#cells[i - 1]!, ch: ' ' };
-    if (x + 1 < this.width && this.#cells[i + 1]!.ch === '' && cell.ch !== '') {
+    if (x + 1 < this.width && this.#cells[i + 1]!.ch === '') {
       this.#cells[i + 1] = { ...this.#cells[i + 1]!, ch: ' ' };
     }
     this.#cells[i] = cell;

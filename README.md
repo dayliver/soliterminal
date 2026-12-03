@@ -130,6 +130,7 @@ If you would rather point than press pile keys:
 | `z` | Undo, as far back as the deal (`Backspace` too) |
 | `Tab` | Large or compact cards |
 | `b` | Dim the screen, a step at a time: dim, dimmer, darkest, then back to normal. Kept for next time |
+| `v` | Card animation on or off. It never holds up your keys. Kept for next time |
 | `?` (or `/`) | Hint: asks first, then shows the solver's next move (see [Hints](#hints)) |
 | `Esc` | The menu |
 | `x` | Quit (asks first; your game is kept) |
@@ -149,6 +150,7 @@ question works the same way.
 | Statistics | Your record, per draw mode |
 | Keys and rules | The keys |
 | Lights | The next dim step (same as `b`) |
+| Animation on / off | Card animation (same as `v`) |
 | Quit | Your game is kept |
 
 After a win the results offer Quit too: the next start deals a new game. The
@@ -334,7 +336,7 @@ soliterminal --draw 3 --theme blue
 Your data lives in `~/.local/state/soliterminal/` (`$XDG_STATE_HOME` if set), or
 in `%LOCALAPPDATA%\soliterminal\` on Windows: `games.jsonl` holds your games,
 one JSON line each, `current.json` the game in progress, `culprits/` the moves that lost the deals
-being played, `settings.json` how dim the screen is, and `share.json` where
+being played, `settings.json` how dim the screen is and whether cards are animated, and `share.json` where
 sharing stands. A `stats.json` from an earlier version is moved into
 `games.jsonl` on first start and left in place.
 

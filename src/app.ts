@@ -165,6 +165,8 @@ export interface App {
   readonly compact: boolean;
   /** How dark the screen is drawn (b steps through); kept across deals, and by the runner across runs. */
   readonly dim: DimLevel;
+  /** Whether moved cards glide to their new place (v switches); kept like `dim`. */
+  readonly motion: boolean;
   /** Draw mode for the next deal. */
   readonly nextDrawMode: DrawMode;
   readonly startedAt?: number;
@@ -264,6 +266,7 @@ export interface AppOptions {
   readonly ascii?: boolean;
   readonly compact?: boolean;
   readonly dim?: DimLevel;
+  readonly motion?: boolean;
   readonly verified?: boolean;
   /** Redeals for new deals; defaults to what `game` started with. */
   readonly redeals?: number;
@@ -297,6 +300,7 @@ export function createApp(game: KlondikeState, options: AppOptions = {}): App {
     ascii: options.ascii ?? false,
     compact: options.compact ?? false,
     dim: options.dim ?? 0,
+    motion: options.motion ?? true,
     nextDrawMode: game.drawMode,
     showHelp: false,
     showStats: false,
@@ -394,6 +398,7 @@ function menuSpec(app: App): DialogSpec {
       { label: 'Statistics', act: (a) => openScreen(a, { showStats: true }) },
       { label: 'Keys and rules', act: (a) => openScreen(a, { showHelp: true }) },
       { label: `Lights: ${DIM_LEVELS[nextDim(app.dim)]} (b)`, act: (a) => dimmer(close(a)) },
+      { label: `Animation ${app.motion ? 'off' : 'on'} (v)`, act: (a) => switchMotion(close(a)) },
       { label: 'Quit (your game is kept)', act: quitNow },
     ],
     cancel: close,
@@ -1069,7 +1074,7 @@ function toFoundation(app: App, now: number): App {
 }
 
 function fresh(app: App, game: KlondikeState, verified: boolean, message: string): App {
-  const next = createApp(game, { ascii: app.ascii, compact: app.compact, dim: app.dim, verified, redeals: app.redeals, stats: app.stats, canShare: app.canShare });
+  const next = createApp(game, { ascii: app.ascii, compact: app.compact, dim: app.dim, motion: app.motion, verified, redeals: app.redeals, stats: app.stats, canShare: app.canShare });
   return { ...next, outbox: app.outbox, version: app.version + 1, nextDrawMode: app.nextDrawMode, message };
 }
 
@@ -1130,6 +1135,11 @@ function dimmer(app: App): App {
   const dim = nextDim(app.dim);
   const message = dim === 0 ? 'Lights back to normal.' : dim === 3 ? 'Lights: darkest. b again for normal.' : `Lights: ${DIM_LEVELS[dim]}. b again for darker.`;
   return { ...app, dim, message };
+}
+
+/** v: card animation on or off. */
+function switchMotion(app: App): App {
+  return { ...app, motion: !app.motion, message: app.motion ? 'Card animation off. v turns it back on.' : 'Card animation on.' };
 }
 
 const STOCK = { kind: 'stock' } as const;
@@ -1403,6 +1413,8 @@ function press(app: App, key: string, now: number, dealer: Dealer): App {
       return { ...app, compact: !app.compact, message: app.compact ? 'Large cards.' : 'Compact cards. Tab for large ones.' };
     case 'b':
       return dimmer(app);
+    case 'v':
+      return switchMotion(app);
     case 'z':
     case 'backspace': {
       const prev = app.history[app.history.length - 1];

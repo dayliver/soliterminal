@@ -22,6 +22,7 @@ const HELP: [string, string][] = [
   ['? or /', 'a hint: the solver\'s next move (asks first)'],
   ['tab', 'large / compact cards'],
   ['b', 'dim the screen, a step at a time'],
+  ['v', 'card animation on / off'],
   ['esc', 'put held cards back; otherwise the menu:'],
   ['', '  new game, restart, Draw 1 / 3, hint, seeds, statistics, keys'],
   ['x', 'quit (asks first; the game is kept for next time)'],

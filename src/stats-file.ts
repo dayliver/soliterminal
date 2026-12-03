@@ -107,9 +107,10 @@ export function saveShare(statsFile: string, share: ShareState): boolean {
   return writeWhole(sharePath(statsFile), JSON.stringify(share, null, 2) + '\n');
 }
 
-/** Choices that outlast a game: how dark the screen is. Next to the log, rewritten whole; the last window to change one wins. */
+/** Choices that outlast a game: how dark the screen is and whether cards glide. Next to the log, rewritten whole; the last window to change one wins. */
 export interface Settings {
   readonly dim: DimLevel;
+  readonly motion: boolean;
 }
 
 export const settingsPath = (statsFile: string): string => join(dirname(statsFile), 'settings.json');
@@ -118,9 +119,9 @@ export const settingsPath = (statsFile: string): string => join(dirname(statsFil
 export function loadSettings(statsFile: string): Settings {
   try {
     const o = JSON.parse(readFileSync(settingsPath(statsFile), 'utf8')) as Record<string, unknown>;
-    return { dim: isDimLevel(o.dim) ? o.dim : 0 };
+    return { dim: isDimLevel(o.dim) ? o.dim : 0, motion: o.motion !== false };
   } catch {
-    return { dim: 0 };
+    return { dim: 0, motion: true };
   }
 }
 

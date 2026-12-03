@@ -39,12 +39,15 @@ import { type GameRecord, type ShareState, type Stats, dealLevel, pastGame, unra
 import { postShare, sharePayload, shareUrl } from './share.ts';
 import { appendStats, loadSettings, loadStats, saveSettings, saveShare, statsPath } from './stats-file.ts';
 import { renderDeals, renderHelp, renderNotice, renderStats } from './ui/help.ts';
+import { FLIGHT_MS } from './ui/flight.ts';
 import { normalizeKey } from './ui/input.ts';
 import { MIN_WIDTH, minScreenHeight, renderKlondike } from './ui/layout.ts';
 import type { ScreenBuffer } from './ui/screen.ts';
 import { ACCENTS, type DimLevel, type Theme, isAccent, pickTheme } from './ui/theme.ts';
 
 const AUTO_STEP_MS = 60;
+/** Between two frames of cards on their way. */
+const FRAME_MS = 16;
 /** The first deal is searched for on this thread; the workers load the engine themselves. */
 installWasmEngine();
 
@@ -211,7 +214,7 @@ const stats = loadStats(statsFile);
 
 const shareTo = shareUrl(process.env);
 const settings = loadSettings(statsFile);
-const options = { ascii, compact: values.compact, dim: settings.dim, redeals, stats, canShare: shareTo !== undefined };
+const options = { ascii, compact: values.compact, dim: settings.dim, motion: settings.motion, redeals, stats, canShare: shareTo !== undefined };
 let app: App;
 if (resumed && saved && (seedAsked === undefined || saved.play === 'counted')) {
   app = resumeApp(resumed, {
@@ -235,6 +238,7 @@ refill(app.game.drawMode);
 currentStats = () => app.stats;
 let savedShare: ShareState | undefined = app.stats.share;
 let savedDim = app.dim;
+let savedMotion = app.motion;
 
 /**
  * Writes what changed: new lines for the statistics log (then reads the log
@@ -254,9 +258,10 @@ function saveIfChanged(): void {
     shareIfAgreed();
   }
   syncCulprits();
-  if (app.dim !== savedDim) {
+  if (app.dim !== savedDim || app.motion !== savedMotion) {
     savedDim = app.dim;
-    saveSettings(statsFile, { dim: app.dim });
+    savedMotion = app.motion;
+    saveSettings(statsFile, { dim: app.dim, motion: app.motion });
   }
   if (app.stats.share !== savedShare) {
     savedShare = app.stats.share;
@@ -414,11 +419,39 @@ function frame(): ScreenBuffer {
   if (cols < MIN_WIDTH || rows < needRows) {
     return renderNotice(cols, rows, ['Window too small', `Needs ${MIN_WIDTH}x${needRows}, now ${cols}x${rows}.`]);
   }
-  return renderKlondike(app.game, viewOf(app, Date.now()), { ascii, compact: app.compact, plainSuits: app.dim > 0, width: cols, height: rows });
+  const now = Date.now();
+  const view = viewOf(app, now);
+  const moving = flight ? { ...view, flight: { before: flight.before, progress: (now - flight.at) / flight.ms } } : view;
+  return renderKlondike(app.game, moving, { ascii, compact: app.compact, plainSuits: app.dim > 0, width: cols, height: rows });
+}
+
+/**
+ * Cards on their way to where the game already has them. Only the drawing lags
+ * behind, so keys are never held up: the next move puts these down at once.
+ */
+let flight: { readonly before: KlondikeState; readonly at: number; readonly ms: number } | undefined;
+let flightTimer: NodeJS.Timeout | undefined;
+let drawnGame = app.game;
+
+function followCards(): void {
+  const now = Date.now();
+  if (app.game !== drawnGame) {
+    // Auto-complete moves the next card before a full flight would be over.
+    const ms = app.autoQueue.length > 0 ? AUTO_STEP_MS : FLIGHT_MS;
+    flight = app.motion ? { before: drawnGame, at: now, ms } : undefined;
+    drawnGame = app.game;
+  }
+  if (flight && now - flight.at >= flight.ms) flight = undefined;
+  if (!flight || flightTimer) return;
+  flightTimer = setTimeout(() => {
+    flightTimer = undefined;
+    render();
+  }, FRAME_MS);
 }
 
 let shownDim: DimLevel | undefined;
 function render(): void {
+  followCards();
   const next = frame();
   // Other colors for every cell: draw the whole screen afresh.
   if (app.dim !== shownDim) {
