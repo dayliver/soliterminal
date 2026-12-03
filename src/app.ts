@@ -143,6 +143,13 @@ export interface App {
    */
   readonly selected?: number;
   readonly held?: Held;
+  /**
+   * The places the cards in hand may go, offered when an automatic move
+   * (Enter, or the same key twice) has more than one: their keys light up,
+   * the arrows move between them only, and Enter takes the one the cursor is
+   * on. Good while `held` is the very hand they were offered for.
+   */
+  readonly targets?: { readonly held: Held; readonly to: readonly PileId[] };
   readonly message: string;
   readonly stall: Stall;
   /** The player went through the whole stock without a move: the game says a move is there. */
@@ -560,6 +567,7 @@ export function viewOf(app: App, now: number): View {
     cursor: app.cursor,
     selected: app.selected,
     held: app.held,
+    targets: liveTargets(app),
     message: app.message,
     elapsedMs,
     paused: app.pausedAt !== undefined,
@@ -901,8 +909,17 @@ function pick(app: App, from: PileId, count?: number): App {
 
 function drop(app: App, to: PileId, now: number): App {
   const held = app.held!;
+  const offered = liveTargets(app);
+  // While places are offered, the source key once more takes the one the cursor is on.
+  if (offered && samePile(held.from, to)) return drop(app, app.cursor as PileId, now);
   if (samePile(held.from, to)) return autoFrom(app, held.from, now, held.count);
-  return commit(app, place(app.game, held, to), now, (e) => explain(app, e, held.from, to));
+  const result = place(app.game, held, to);
+  // Cards that cannot go there are put back, and the cursor goes where the player pointed: the key meant that pile.
+  // The wrong foundation is the exception: the card stays in hand, as the message says i sends it home.
+  if (!result.ok && result.error !== 'wrong-foundation') {
+    return { ...app, held: undefined, targets: undefined, selected: undefined, cursor: to, message: explain(app, result.error, held.from, to) };
+  }
+  return commit(app, result, now, (e) => explain(app, e, held.from, to));
 }
 
 function drawCard(app: App, now: number): App {
@@ -988,8 +1005,58 @@ function askHint(app: App): App {
   return ready ? { ...app, held: undefined, dialog: 'hint' } : showHint(app);
 }
 
-/** Sends cards to the best spot: exactly `count` of them if given, else whatever fits. */
+/**
+ * Where cards from `from` can go, for the player to choose from, best first:
+ * the foundation, each column with cards, and one empty column (they all
+ * come to the same).
+ */
+function choicesFor(game: KlondikeState, from: PileId, count?: number): PileId[] {
+  const empty = (p: PileId) => p.kind === 'tableau' && game.tableau[p.index]!.up.length === 0 && game.tableau[p.index]!.down.length === 0;
+  let emptySeen = false;
+  return destinations(game, from, count).filter((p) => {
+    if (!empty(p)) return true;
+    if (emptySeen) return false;
+    return (emptySeen = true);
+  });
+}
+
+/** The targets offered, while the cards they were offered for are still in hand. */
+export function liveTargets(app: App): readonly PileId[] | undefined {
+  return app.targets && app.targets.held === app.held ? app.targets.to : undefined;
+}
+
+/** A spoken list: `r`, `r or s`, `r, s or j`. */
+const orList = (items: readonly string[]): string =>
+  items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} or ${items.at(-1)}`;
+
+/**
+ * More than one place to go: nothing moves yet. The cards are held, their
+ * places light up with the cursor on the best one, and the player picks.
+ */
+function offerTargets(app: App, from: PileId, count: number | undefined, to: readonly PileId[]): App {
+  const held: Held = { from, count };
+  const next: App = { ...app, held, cursor: to[0]!, selected: undefined, targets: { held, to } };
+  const keys = orList(to.map((p) => keyLabel(p)));
+  const warning = heldWarning(next);
+  const ask = `Where to: ${keys}? Its key, or arrows and Enter.`;
+  return { ...next, message: warning ? `${warning} ${ask}` : ask };
+}
+
+/** Moves the cursor to the next or the previous offered place, in the order they were offered. */
+function stepTarget(app: App, to: readonly PileId[], step: 1 | -1): App {
+  const at = to.findIndex((p) => sameSpot(p, app.cursor));
+  return { ...app, cursor: to[(at + step + to.length) % to.length]! };
+}
+
+/**
+ * Sends cards to the best spot: exactly `count` of them if given, else
+ * whatever fits. A card that can go home goes home; otherwise, with more
+ * than one place, asks where.
+ */
 function autoFrom(app: App, from: PileId, now: number, count?: number): App {
+  const choices = choicesFor(app.game, from, count);
+  // The foundation comes first when it is a choice: home, without asking.
+  if (choices.length > 1 && choices[0]!.kind !== 'foundation') return offerTargets(app, from, count, choices);
   if (count === undefined) return commit(app, autoMove(app.game, from), now, (e) => explain(app, e, from));
   const to = destinations(app.game, from, count)[0];
   if (!to) return say(app, `${runName(app, from, count)} ${count > 1 ? 'have' : 'has'} nowhere to go right now.`);
@@ -1110,18 +1177,35 @@ function choose(app: App, from: PileId, n: number): App {
 /**
  * Down in a column chooses cards down its run: first the whole run, from its
  * top card, then one card fewer each time. From the top row it goes to the
- * column below, or back to the one the cursor came up from.
+ * column below, or back to the one the cursor came up from, cards in hand and
+ * all. In a column with cards in hand it puts them back and starts choosing
+ * there, from as many as were held: down in a column always chooses. Places
+ * offered for the hand are let go of the same way, from where the cards came.
  */
 function cursorDown(app: App): App {
+  const held = app.held;
+  const letGo = (a: App): App => ({ ...a, held: undefined, targets: undefined, selected: undefined });
+  if (held && liveTargets(app)) {
+    const back = letGo({ ...app, cursor: held.from });
+    return held.from.kind === 'tableau' ? chooseAfresh(back, held.from, held.count) : cursorDown({ ...back, message: 'Put back.' });
+  }
   const c = app.cursor;
   if (c.kind === 'tableau') {
+    if (held) return chooseAfresh(letGo(app), c, samePile(held.from, c) ? held.count : undefined);
     const max = maxTake(app.game, c);
-    if (app.held || max <= 1) return app;
+    if (max <= 1) return app;
     return choose(app, c, app.selected === undefined ? max : Math.max(1, app.selected - 1));
   }
   const back = app.cameFrom !== undefined && sameSpot(ABOVE[app.cameFrom]!, c) ? app.cameFrom : undefined;
   const index = back ?? BELOW[TOP_ROW.findIndex((p) => sameSpot(p, c))]!;
   return { ...app, cursor: pile.tableau(index) };
+}
+
+/** Starts choosing in a column just let go of: from `count` cards, or the whole run. */
+function chooseAfresh(app: App, col: PileId, count?: number): App {
+  const max = maxTake(app.game, col);
+  if (max <= 1) return say(app, max === 1 ? 'Put back. One card here: nothing to choose.' : 'Put back.');
+  return choose(app, col, Math.min(count ?? max, max));
 }
 
 /**
@@ -1131,7 +1215,9 @@ function cursorDown(app: App): App {
  */
 function trackColumn(before: App, after: App): App {
   let next = after;
-  const moved = !sameSpot(before.cursor, after.cursor) || before.version !== after.version || after.held !== undefined;
+  // Putting cards back to choose among them (down with cards in hand) chooses afresh, like any choosing key.
+  const fresh = before.held !== undefined && after.held === undefined && after.selected !== undefined;
+  const moved = !fresh && (!sameSpot(before.cursor, after.cursor) || before.version !== after.version || after.held !== undefined);
   if (moved && after.selected !== undefined && after.selected === before.selected) next = { ...next, selected: undefined };
   if (next.cursor.kind === 'tableau') return next.cameFrom === undefined ? next : { ...next, cameFrom: undefined };
   if (before.cursor.kind === 'tableau') return { ...next, cameFrom: before.cursor.index };
@@ -1281,6 +1367,15 @@ function press(app: App, key: string, now: number, dealer: Dealer): App {
     if (target.kind === 'stock') return watchStall(app, drawCard(app, now));
     if (target.kind === 'auto-foundation') return toFoundation(app, now);
     return app.held ? drop(app, target, now) : pick(app, target);
+  }
+
+  // Places offered for the cards in hand: left and right go between them, Enter or space takes one.
+  // Down puts them back to choose fewer, as always with cards in hand.
+  const offered = liveTargets(app);
+  if (offered) {
+    if (key === 'left') return stepTarget(app, offered, -1);
+    if (key === 'right') return stepTarget(app, offered, 1);
+    if (key === 'enter' || key === 'space') return drop(app, app.cursor as PileId, now);
   }
 
   switch (key) {

@@ -49,10 +49,19 @@ describe('pile keys', () => {
     assert.equal(labels(app.game.foundations[0]!), 'AS 2S');
   });
 
-  test('a failed drop keeps the cards in hand and explains why', () => {
+  test('a failed drop explains why, puts the cards back and moves the cursor to where they could not go', () => {
     const app = press(run(board({ waste: '7D', tableau: ['| 8D'] })), 'w', 'a');
-    assert.deepEqual(app.held?.from, pile.waste);
+    assert.equal(app.held, undefined);
+    assert.deepEqual(app.cursor, pile.tableau(0));
     assert.match(app.message, /7♦ cannot go on column 1/);
+    // Column to column: d then f, and the cursor is on f.
+    const cols = press(run(board({ tableau: ['', '', '| 9S', '| 9C'] })), 'd', 'f');
+    assert.deepEqual([cols.held, cols.cursor], [undefined, pile.tableau(3)]);
+    assert.match(cols.message, /Nothing in column 3 fits on column 4/);
+    assert.equal(cols.history.length, 0);
+    // A key that is not one of the places offered does the same.
+    const asked = press(run(board({ waste: '7D', tableau: ['| 8S', '| 8C', '| 9H'] })), 'w', 'enter', 'd');
+    assert.deepEqual([asked.held, viewOf(asked, 0).targets, asked.cursor], [undefined, undefined, pile.tableau(2)]);
   });
 
   test('picking from an empty waste points at the stock key', () => {
@@ -203,12 +212,102 @@ describe('cursor', () => {
   test('an exact choice goes exactly: enter sends just those cards to their best spot', () => {
     // Whole run 9C 8D fits on XD; 8D alone fits on 9S.
     const s = board({ tableau: ['| XH 9C 8D', '| XD', '| 9S'] });
-    assert.equal(labels(press(run(s), 'enter').game.tableau[1]!.up), 'XD 9C 8D');
+    // Two different moves: enter offers both, and enter again takes the first.
+    assert.equal(labels(press(run(s), 'enter', 'enter').game.tableau[1]!.up), 'XD 9C 8D');
     const app = press(run(s), 'down', 'down', 'down', 'enter');
     assert.equal(labels(app.game.tableau[2]!.up), '9S 8D');
     assert.equal(labels(app.game.tableau[0]!.up), 'XH 9C');
     // A choice that fits nowhere says so and moves nothing.
     assert.match(press(run(s), 'down', 'enter').message, /10♥ and the 2 cards on it have nowhere to go/);
+  });
+
+  test('with more than one place to go, enter asks: the places light up and nothing moves', () => {
+    // 7♦ from the waste fits on 8♠ (a) and on 8♣ (s).
+    const s = board({ waste: '7D', tableau: ['| 8S', '| 8C'] });
+    const app = press(run(s), 'w', 'enter');
+    assert.equal(app.history.length, 0);
+    assert.deepEqual(app.held?.from, pile.waste);
+    assert.deepEqual(viewOf(app, 0).targets, [pile.tableau(0), pile.tableau(1)]);
+    assert.deepEqual(app.cursor, pile.tableau(0)); // on the one enter used to take
+    assert.match(app.message, /Where to: a or s\? Its key, or arrows and Enter\./);
+    const text = renderKlondike(app.game, viewOf(app, 0)).toText();
+    assert.match(text, /\(ａ\).*\(ｓ\)/);
+    // A key takes its place at once.
+    assert.equal(labels(press(app, 's').game.tableau[1]!.up), '8C 7D');
+    // Left and right go between the places only, then enter or space takes one.
+    assert.deepEqual(press(app, 'right').cursor, pile.tableau(1));
+    assert.deepEqual(press(app, 'right', 'right').cursor, pile.tableau(0));
+    assert.deepEqual(press(app, 'left').cursor, pile.tableau(1));
+    assert.equal(labels(press(app, 'right', 'enter').game.tableau[1]!.up), '8C 7D');
+    // Down lets go of the question: the card is put back.
+    assert.deepEqual([press(app, 'down').held, viewOf(press(app, 'down'), 0).targets], [undefined, undefined]);
+    assert.equal(labels(press(app, 'left', 'space').game.tableau[1]!.up), '8C 7D');
+    // Esc puts the card back, and the places go dark.
+    const back = press(app, 'escape');
+    assert.deepEqual([back.held, viewOf(back, 0).targets], [undefined, undefined]);
+    assert.equal(back.game, app.game);
+  });
+
+  test('the same key twice asks the same way, and a third time takes the place the cursor is on', () => {
+    const s = board({ waste: '7D', tableau: ['| 8S', '| 8C'] });
+    const asked = press(run(s), 'w', 'w');
+    assert.deepEqual(viewOf(asked, 0).targets, [pile.tableau(0), pile.tableau(1)]);
+    assert.equal(labels(press(asked, 'w').game.tableau[0]!.up), '8S 7D');
+    assert.equal(labels(press(asked, 'right', 'w').game.tableau[1]!.up), '8C 7D');
+  });
+
+  test('one place to go, or empty columns that all come to the same: no question', () => {
+    // Only 8♠ takes 7♦.
+    assert.equal(press(run(board({ waste: '7D', tableau: ['| 8S'] })), 'w', 'enter').history.length, 1);
+    // A king and six empty columns: the first empty one, at once.
+    const king = press(run(board({ waste: 'KD', tableau: ['| 2S'] })), 'w', 'enter');
+    assert.equal(labels(king.game.tableau[1]!.up), 'KD');
+    assert.equal(viewOf(king, 0).targets, undefined);
+  });
+
+  test('a card that can go home goes home at once, other places or not', () => {
+    // 2♠ fits on its foundation and on 3♥.
+    const s = board({ foundations: ['AS'], tableau: ['| 2S', '| 3H'] });
+    for (const keys of [['enter'], ['a', 'a']]) {
+      const app = press(run(s), ...keys);
+      assert.equal(labels(app.game.foundations[0]!), 'AS 2S', keys.join(' '));
+      assert.equal(viewOf(app, 0).targets, undefined);
+    }
+  });
+
+  test('a warning about a losing place comes with the question', () => {
+    const s = board({ stock: '2C', waste: '7D', tableau: ['| 8S', '| 8C'] });
+    const start = createApp(s, { verified: true });
+    const lost = press(start, 'w', 'a').game;
+    const app = press(applyAhead(start, lost, 'lost'), 'w', 'enter');
+    assert.match(app.message, /^Careful: one of its two places loses the game\. Where to: a or s\?/);
+    assert.deepEqual(viewOf(app, 0).danger, { message: true });
+  });
+
+  test('down with cards in hand puts them back and starts choosing in their column', () => {
+    const s = board({ tableau: ['2C | KS QH JC XD', '| 9H'] });
+    // Picked with its key: the whole run in hand, waiting for a place.
+    const held = press(run(s), 'f', 'a');
+    assert.ok(held.held);
+    const chose = press(held, 'down');
+    assert.deepEqual([chose.held, chose.cursor, chose.selected], [undefined, pile.tableau(0), 4]);
+    assert.equal(press(chose, 'down').selected, 3); // and fewer from there
+    // Exactly two cards in hand: choosing starts from those two.
+    const two = press(run(s), 'down', 'down', 'down', 'space');
+    assert.deepEqual(two.held, { from: pile.tableau(0), count: 2 });
+    assert.equal(press(two, 'down').selected, 2);
+    assert.equal(press(two, 'down', 'down').selected, 1);
+    // Places offered for a run: down lets go of them and chooses in the run's column.
+    const asked = press(run(board({ tableau: ['| XH 9C 8D', '| XD', '| 9S'] })), 'enter');
+    assert.ok(viewOf(asked, 0).targets);
+    const fewer = press(asked, 'down');
+    assert.deepEqual([fewer.held, viewOf(fewer, 0).targets, fewer.cursor, fewer.selected], [undefined, undefined, pile.tableau(0), 3]); // the whole run, then fewer
+    // From the top row, down still carries the cards to the column below.
+    const waste = press(run(board({ waste: '7D', tableau: ['| 8S'] })), 'w', 'down');
+    assert.deepEqual([waste.held?.from, waste.cursor], [pile.waste, pile.tableau(1)]);
+    // Carried to another column, down there lets go and chooses in that column.
+    const carried = press(run(board({ tableau: ['| 9S', '| KH QC JD'] })), 'a', 'right', 'down');
+    assert.deepEqual([carried.held, carried.cursor, carried.selected], [undefined, pile.tableau(1), 3]);
   });
 
   test('an exact choice of one card can still go home', () => {

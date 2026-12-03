@@ -13,6 +13,8 @@ export interface View {
   readonly cursor: CursorSpot;
   /** Cards picked up and waiting for a destination. */
   readonly held?: { readonly from: PileId; readonly count?: number };
+  /** Places offered for the cards in hand: their keys are drawn in brackets, `(ｒ)`. */
+  readonly targets?: readonly PileId[];
   /** Cards chosen in the cursor's column, counted from the top of the pile: the first of them is highlighted. */
   readonly selected?: number;
   readonly message?: string;
@@ -175,12 +177,15 @@ export function renderKlondike(state: KlondikeState, view: View, options: Layout
     } else if (view.cursor.kind !== 'stock' && samePile(view.cursor, target)) {
       bg = 'cursor';
     }
+    const offered = target.kind !== 'stock' && (view.targets?.some((p) => samePile(p, target)) ?? false);
     // Exact foundation keys stay quiet unless active; the status bar promotes i instead.
-    const fg = target.kind === 'foundation' && bg === 'none' ? 'dim' : 'key';
+    const fg = target.kind === 'foundation' && bg === 'none' && !offered ? 'dim' : 'key';
     // With large cards, keys are fullwidth too (ｑ ｗ ａ…), as big as the ranks.
     const plain = keyLabel(target);
-    const label = compact || ascii || plain.length > 1 ? plain : fullwidth(plain);
-    buf.put(x + Math.floor((geo.card - textWidth(label)) / 2), y, label, { fg, bg });
+    const bare = compact || ascii || plain.length > 1 ? plain : fullwidth(plain);
+    // An offered place: its key in brackets, bold.
+    const label = offered ? `(${bare})` : bare;
+    buf.put(x + Math.floor((geo.card - textWidth(label)) / 2), y, label, { fg, bg, bold: offered });
   };
   /**
    * Which face-up card of column `i` is chosen, if any: the first of the cards

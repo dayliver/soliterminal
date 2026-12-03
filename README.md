@@ -86,8 +86,12 @@ turns over once it is uncovered. When you are stuck, draw from the stock.
 
 Press the key of the pile the cards come **from**, then the key of the pile they
 go **to**. `f` then `g` moves cards from column 4 onto column 5; how many is
-worked out from where they land. Press the same key twice (`f` `f`) and they go
-to the best spot, a foundation if they can.
+worked out from where they land. Press the same key twice (`f` `f`) and, if
+there is only one place they can go, they go there. With more than one, nothing
+moves yet: the places light up, `(ａ)` `(ｓ)`, with the cursor on the best one. A
+card that can go home to its foundation always goes there at once. Press a place's key, or move between them with
+the arrows and press `Enter` (or the same key a third time). `Esc` puts the
+cards back. A move that would decide the game is never made for you.
 
 | Key | Pile |
 |---|---|
@@ -114,9 +118,9 @@ If you would rather point than press pile keys:
 |---|---|
 | `←` `→` | Move along the row |
 | `↑` `↓` | Move to the pile straight above or below (column 1↔stock, columns 2 and 3↔waste, columns 4 to 7↔foundations) |
-| `↓` in a column | Choose how many cards to move: the cursor goes onto the top card of the run (say a K), then one card further down each press (Q, J, …). The chosen card is tinted, and it moves with every card below it. `↑` goes back |
+| `↓` in a column | Choose how many cards to move: the cursor goes onto the top card of the run (say a K), then one card further down each press (Q, J, …). The chosen card is tinted, and it moves with every card below it. `↑` goes back. With cards in hand, `↓` puts them back first and starts choosing from them |
 | `Space` | Pick up or put down at the cursor. On the stock, draw |
-| `Enter` | Send the cursor's cards to the best spot. The cursor stays where they came from, on the card that turns up there |
+| `Enter` | Send the cursor's cards on, as the same key twice does: at once if they have one place to go, else the places light up to choose from. The cursor stays where they came from, on the card that turns up there |
 | `Esc` | Put held cards back. With nothing held, open the menu |
 
 ### Keys and the menu
