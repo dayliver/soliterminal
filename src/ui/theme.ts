@@ -40,6 +40,7 @@ function palette(accent: Accent): { fg: Record<Fg, string>; bg: Record<Bg, strin
       hold: String(100 + n), // strong: cards in hand
       cursor: String(40 + n), // weak: where the cursor is
       chosen: String(100 + n), // strong: a card face the arrows have chosen
+      warning: '', // set by the color theme for the terminal's color depth
     },
   };
 }
@@ -100,6 +101,9 @@ export function makeColorTheme(depth: ColorDepth, face: CardFace = 'ddd', accent
         bg = card.back;
         fg = card.backText;
         if (cell.edge) edge = card.backEdge;
+      } else if (cell.bg === 'warning') {
+        bg = depth === 'truecolor' ? '48;2;75;48;18' : '48;5;58';
+        fg = '97';
       } else if (cell.bg === 'hold' || cell.bg === 'cursor') {
         fg = '30';
         bold = true;
@@ -127,9 +131,9 @@ export const monoTheme: Theme = {
   name: 'mono',
   sgr(cell) {
     const codes = ['0'];
-    if (cell.fg === 'dim') codes.push('2');
+    if (cell.fg === 'dim' && cell.bg !== 'warning') codes.push('2');
     if (cell.bold || cell.fg === 'header') codes.push('1');
-    if (cell.bg === 'card' || cell.bg === 'cursor') codes.push('7');
+    if (cell.bg === 'card' || cell.bg === 'cursor' || cell.bg === 'warning') codes.push('7');
     if (cell.bg === 'back') codes.push('7', '2');
     if (cell.bg === 'hold') codes.push('7', '1', '4');
     // Every other card face is reversed; the chosen one stands out by not being.
@@ -216,6 +220,7 @@ export function makeDimTheme(depth: ColorDepth, level: Exclude<DimLevel, 0>, acc
     hold: scale(hue, face * 1.3),
     cursor: scale(hue, face * 1.1),
     chosen: scale(hue, face * 1.3),
+    warning: scale([1, 0.6, 0.15], face * 0.65),
   };
   const code = (c: Rgb, base: 38 | 48) =>
     depth === 'truecolor' ? `${base};2;${c.map((v) => Math.round(Math.min(255, v))).join(';')}` : `${base};5;${to256(c)}`;
@@ -232,6 +237,8 @@ export function makeDimTheme(depth: ColorDepth, level: Exclude<DimLevel, 0>, acc
       } else if (cell.bg === 'back') {
         ink = fg.back;
         if (cell.edge) line = edge(grey(face * 0.35));
+      } else if (cell.bg === 'warning') {
+        ink = grey(text);
       } else if (cell.bg === 'hold' || cell.bg === 'cursor') {
         // Light ink on a dim bar of the accent, as black on it would vanish.
         ink = grey(text * 1.3);

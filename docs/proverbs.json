@@ -1,0 +1,392 @@
+[
+  {
+    "id": "tap-the-stone-bridge",
+    "language": "ko",
+    "original": "돌다리도 두들겨 보고 건너라.",
+    "ko": "돌다리도 두들겨 보고 건너라.",
+    "en": "Tap even a stone bridge before you cross.",
+    "attribution": "한국 속담",
+    "sourceUrl": "https://kanata.edu.vn/wp-content/uploads/2022/10/%EC%93%B0%EA%B8%B0-%EC%93%B0%EA%B8%B0-100%EC%A0%90-%EB%B0%9B%EC%9E%90.pdf#page=194",
+    "region": "east-asia"
+  },
+  {
+    "id": "dig-one-well",
+    "language": "ko",
+    "original": "우물을 파도 한 우물을 파라.",
+    "ko": "우물을 파도 한 우물을 파라.",
+    "en": "If you dig a well, stick to one.",
+    "attribution": "한국 속담",
+    "sourceUrl": "https://kanata.edu.vn/wp-content/uploads/2022/10/%EC%93%B0%EA%B8%B0-%EC%93%B0%EA%B8%B0-100%EC%A0%90-%EB%B0%9B%EC%9E%90.pdf#page=194",
+    "region": "east-asia"
+  },
+  {
+    "id": "fall-seven-rise-eight",
+    "language": "ja",
+    "original": "七転び八起き。",
+    "ko": "일곱 번 넘어져도 여덟 번 일어난다.",
+    "en": "Fall seven times, rise eight.",
+    "attribution": "일본 속담",
+    "sourceUrl": "https://imidas.jp/proverb/detail/X-02-C-21-5-0002.html",
+    "region": "east-asia"
+  },
+  {
+    "id": "take-the-long-way",
+    "language": "ja",
+    "original": "急がば回れ。",
+    "ko": "급할수록 돌아가라.",
+    "en": "When in a hurry, take the long way round.",
+    "attribution": "일본 속담",
+    "sourceUrl": "https://www.saga-ed.jp/kenkyu/kenkyu_chousa/h22/01_sho_kokugo/h21shou-koku/documents/gengo_ikkatsu.pdf#page=19",
+    "region": "east-asia"
+  },
+  {
+    "id": "thousand-li",
+    "language": "zh",
+    "original": "千里之行，始於足下。",
+    "ko": "천 리 길도 발밑에서 시작된다.",
+    "en": "A journey of a thousand li begins beneath your feet.",
+    "attribution": "《도덕경》 64장",
+    "sourceUrl": "https://daodejing.fyi/chapters/64/",
+    "region": "east-asia"
+  },
+  {
+    "id": "a-teacher-along-the-way",
+    "language": "zh",
+    "original": "三人行，必有我師焉。",
+    "ko": "셋이 함께 길을 가면 그중에 반드시 내 스승이 있다.",
+    "en": "When three walk together, one can surely teach me.",
+    "attribution": "《논어》 술이 7.21",
+    "sourceUrl": "https://confucius-analects.org/en/books/07/21/",
+    "region": "east-asia"
+  },
+  {
+    "id": "learn-and-reflect",
+    "language": "zh",
+    "original": "學而不思則罔，思而不學則殆。",
+    "ko": "배우고 생각하지 않으면 막막하고, 생각만 하고 배우지 않으면 위태롭다.",
+    "en": "Learning without reflection leaves you lost. Reflection without learning leads into danger.",
+    "attribution": "《논어》 위정 2.15",
+    "sourceUrl": "https://confucius.page/analects/2.15/",
+    "region": "east-asia"
+  },
+  {
+    "id": "actions-speak",
+    "language": "en",
+    "original": "Actions speak louder than words.",
+    "ko": "행동은 말보다 큰 소리를 낸다.",
+    "en": "Actions speak louder than words.",
+    "attribution": "영어 속담",
+    "sourceUrl": "https://dictionary.cambridge.org/dictionary/english/actions-speak-louder-than-words",
+    "region": "europe"
+  },
+  {
+    "id": "counting-chickens",
+    "language": "en",
+    "original": "Don’t count your chickens before they hatch.",
+    "ko": "알이 깨기도 전에 병아리 수를 세지 마라.",
+    "en": "Don’t count your chickens before they hatch.",
+    "attribution": "영어 속담",
+    "sourceUrl": "https://dictionaryblog.cambridge.org/2020/03/25/dont-count-your-chickens-proverbs-in-english-2/",
+    "region": "europe"
+  },
+  {
+    "id": "dress-me-slowly",
+    "language": "es",
+    "original": "Vísteme despacio, que tengo prisa.",
+    "ko": "내가 급하니 옷은 천천히 입혀 줘.",
+    "en": "Dress me slowly. I’m in a hurry.",
+    "attribution": "스페인어 속담",
+    "sourceUrl": "https://cvc.cervantes.es/lengua/refranero/ficha.aspx?Lng=0&Par=59623",
+    "region": "europe"
+  },
+  {
+    "id": "dawn-keeps-its-time",
+    "language": "es",
+    "original": "No por mucho madrugar amanece más temprano.",
+    "ko": "아무리 일찍 일어나도 해가 더 일찍 뜨지는 않는다.",
+    "en": "Getting up earlier won’t bring the dawn any sooner.",
+    "attribution": "스페인어 속담",
+    "sourceUrl": "https://cvc.cervantes.es/lengua/biblioteca_fraseologica/n1_cantera/diversidad.htm",
+    "region": "europe"
+  },
+  {
+    "id": "build-a-nest",
+    "language": "fr",
+    "original": "Petit à petit, l’oiseau fait son nid.",
+    "ko": "새는 조금씩 둥지를 짓는다.",
+    "en": "Little by little, the bird builds its nest.",
+    "attribution": "프랑스어 속담",
+    "sourceUrl": "https://www.dictionnaire-academie.fr/article/A5N0201",
+    "region": "europe"
+  },
+  {
+    "id": "practice-makes-a-master",
+    "language": "de",
+    "original": "Übung macht den Meister.",
+    "ko": "연습이 장인을 만든다.",
+    "en": "Practice makes a master.",
+    "attribution": "독일어 속담",
+    "sourceUrl": "https://www.duden.de/rechtschreibung/Uebung",
+    "region": "europe"
+  },
+  {
+    "id": "fill-the-measure",
+    "language": "sw",
+    "original": "Haba na haba hujaza kibaba.",
+    "ko": "조금씩 모아 되를 채운다.",
+    "en": "Little by little, the measuring cup fills.",
+    "attribution": "스와힐리어 속담",
+    "sourceUrl": "https://kiswahili.ku.edu/sites/kiswahili/files/documents/lessons/Lesson%201-10/all.pdf#page=138",
+    "region": "africa"
+  },
+  {
+    "id": "drops-make-a-lake",
+    "language": "tr",
+    "original": "Damlaya damlaya göl olur.",
+    "ko": "한 방울씩 모여 호수가 된다.",
+    "en": "Drop by drop, a lake forms.",
+    "attribution": "튀르키예어 속담",
+    "sourceUrl": "https://tdk.gov.tr/wp-content/uploads/2014/09/1997_04_11_Basdas.pdf#page=2",
+    "region": "south-and-west-asia"
+  },
+  {
+    "id": "iron-into-a-needle",
+    "language": "vi",
+    "original": "Có công mài sắt, có ngày nên kim.",
+    "ko": "쇠를 꾸준히 갈면 언젠가 바늘이 된다.",
+    "en": "Keep grinding the iron and one day it becomes a needle.",
+    "attribution": "베트남어 속담",
+    "sourceUrl": "https://langmedia.fivecolleges.edu/fileuploads/ctalk_transcripts/vn_idioms_l1e.pdf#page=1",
+    "region": "southeast-asia"
+  },
+  {
+    "id": "life-is-a-wheel",
+    "language": "tl",
+    "original": "Ang buhay ay parang gulong, minsang nasa ibabaw, minsang nasa ilalim.",
+    "ko": "인생은 바퀴와 같아서 위로 갈 때도 아래로 갈 때도 있다.",
+    "en": "Life is a wheel. Sometimes you’re on top, sometimes underneath.",
+    "attribution": "타갈로그어 속담",
+    "sourceUrl": "https://www.nhlbi.nih.gov/files/docs/resources/heart/filipino_manual.pdf#page=459",
+    "region": "southeast-asia"
+  },
+  {
+    "id": "bamboo-and-the-riverbank",
+    "language": "ms",
+    "original": "Bagai aur dengan tebing.",
+    "ko": "대나무와 강둑처럼 서로 의지한다.",
+    "en": "Like bamboo and the riverbank, we hold each other up.",
+    "attribution": "말레이어 속담",
+    "sourceUrl": "https://prpm.dbp.gov.my/Cari1?d=175768&keyword=bagai+aur+dengan+tebing",
+    "region": "southeast-asia"
+  },
+  {
+    "id": "learn-and-live-it",
+    "language": "ta",
+    "original": "கற்க கசடறக் கற்பவை கற்றபின் நிற்க அதற்குத் தக.",
+    "ko": "배울 것을 제대로 배우고, 배운 대로 살아라.",
+    "en": "Learn well what is worth learning, then live by it.",
+    "attribution": "《티루쿠랄》 391절",
+    "sourceUrl": "https://www.projectmadurai.org/pm_etexts/pdf/pm0671.pdf#page=12",
+    "region": "south-and-west-asia"
+  },
+  {
+    "id": "think-before-you-begin",
+    "language": "ta",
+    "original": "எண்ணித் துணிக கருமம் துணிந்தபின் எண்ணுவம் என்பது இழுக்கு.",
+    "ko": "생각한 뒤에 일을 시작하라. 시작하고 나서 생각하겠다는 것은 잘못이다.",
+    "en": "Think before you begin. Leaving the thinking until afterward is a mistake.",
+    "attribution": "《티루쿠랄》 467절",
+    "sourceUrl": "https://kts.cict.in/static/syllabus/KTS5-Thirukkural-Payilvom-en.pdf#page=27",
+    "region": "south-and-west-asia"
+  },
+  {
+    "id": "we-share-one-nature",
+    "language": "fa",
+    "original": "بنی آدم اعضای یکدیگرند، که در آفرینش ز یک گوهرند.",
+    "ko": "사람은 서로의 일부다. 모두 같은 본질로 빚어졌으니.",
+    "en": "We are part of one another, made of the same stuff.",
+    "attribution": "사디, 《골레스탄》 1장 10화",
+    "sourceUrl": "https://www.ipu.org/file/896/download#page=2",
+    "region": "south-and-west-asia"
+  },
+  {
+    "id": "the-scent-of-musk",
+    "language": "fa",
+    "original": "مشک آن است که ببوید نه آن که عطار بگوید.",
+    "ko": "사향은 향기로 드러난다. 향료 상인의 말로 드러나는 것이 아니다.",
+    "en": "You know musk by its scent, whatever the perfumer says.",
+    "attribution": "사디, 《골레스탄》 8장 54번",
+    "sourceUrl": "https://ganjoor.net/saadi/golestan/gbab8/sh54",
+    "region": "south-and-west-asia"
+  },
+  {
+    "id": "care-and-haste",
+    "language": "ar",
+    "original": "في التأني السلامة، وفي العجلة الندامة.",
+    "ko": "차분함에는 안전이, 서두름에는 후회가 따른다.",
+    "en": "Care keeps you safe. Haste leaves you with regrets.",
+    "attribution": "아랍어 속담",
+    "sourceUrl": "https://dspace.alquds.edu/server/api/core/bitstreams/0c8dc097-c6c7-4922-baee-25e05a0b8a4b/content#page=153",
+    "region": "south-and-west-asia"
+  },
+  {
+    "id": "the-tide-will-rise",
+    "language": "sw",
+    "original": "Subiri, subiri, tajaa bahari.",
+    "ko": "기다려라, 기다려라. 바닷물이 차오를 것이다.",
+    "en": "Wait, wait. The tide will come in.",
+    "attribution": "스와힐리어 속담",
+    "sourceUrl": "https://swahiliproverbs.afrst.illinois.edu/hurry.html",
+    "region": "africa"
+  },
+  {
+    "id": "patience-and-character",
+    "language": "yo",
+    "original": "Sùúrù ni bàbá ìwà.",
+    "ko": "인내는 좋은 품성의 바탕이다.",
+    "en": "Patience is the root of good character.",
+    "attribution": "요루바어 속담",
+    "sourceUrl": "https://www.waucongress2025.org/paper/?id=1485",
+    "region": "africa"
+  },
+  {
+    "id": "one-head-no-council",
+    "language": "ak",
+    "original": "Ti korɔ nkɔ agyina.",
+    "ko": "머리 하나로는 의논할 수 없다.",
+    "en": "One head alone cannot hold a council.",
+    "attribution": "아칸어 속담",
+    "sourceUrl": "https://www.ijih.org/volumes/article/46",
+    "region": "africa"
+  },
+  {
+    "id": "webs-can-bind-a-lion",
+    "language": "am",
+    "original": "ድር ቢያብር አንበሳ ያስር።",
+    "ko": "거미줄도 힘을 합하면 사자를 묶는다.",
+    "en": "Spiderwebs joined together can bind a lion.",
+    "attribution": "암하라어 속담",
+    "sourceUrl": "https://www.academia.edu/90981770/A_Linguistic_Analysis_of_Amharic_Proverbs_of_Advice",
+    "region": "africa"
+  },
+  {
+    "id": "beyond-the-mountains",
+    "language": "ht",
+    "original": "Dèyè mòn gen mòn.",
+    "ko": "산 너머에 또 산이 있다.",
+    "en": "There are more mountains beyond the mountains.",
+    "attribution": "아이티 크리올어 속담",
+    "sourceUrl": "https://ciaotest.cc.columbia.edu/journals/ambrev/ambrev627/f_0017760_15211.pdf#page=1",
+    "region": "americas"
+  },
+  {
+    "id": "many-hands-lighten-the-load",
+    "language": "ht",
+    "original": "Men anpil, chay pa lou.",
+    "ko": "손이 많으면 짐이 가볍다.",
+    "en": "With many hands, the load is lighter.",
+    "attribution": "아이티 크리올어 속담",
+    "sourceUrl": "https://ciaotest.cc.columbia.edu/journals/ambrev/ambrev627/f_0017760_15211.pdf#page=1",
+    "region": "americas"
+  },
+  {
+    "id": "the-sleeping-shrimp",
+    "language": "es",
+    "original": "Camarón que se duerme, se lo lleva la corriente.",
+    "ko": "잠든 새우는 물살에 떠내려간다.",
+    "en": "The current carries away the shrimp that falls asleep.",
+    "attribution": "멕시코에서 쓰이는 스페인어 속담",
+    "sourceUrl": "https://poeticasonora.unam.mx/rda/obra/249",
+    "region": "americas"
+  },
+  {
+    "id": "soft-water-hard-stone",
+    "language": "pt",
+    "original": "Água mole em pedra dura, tanto bate até que fura.",
+    "ko": "부드러운 물도 단단한 돌을 계속 때리면 구멍을 낸다.",
+    "en": "Soft water wears a hole through hard stone.",
+    "attribution": "브라질에서 쓰이는 포르투갈어 속담",
+    "sourceUrl": "https://www.al.sp.gov.br/noticia/?id=260562",
+    "region": "americas"
+  },
+  {
+    "id": "risk-and-reward",
+    "language": "pt",
+    "original": "Quem não arrisca não petisca.",
+    "ko": "위험을 감수하지 않으면 한입도 얻지 못한다.",
+    "en": "Take no chances and you won’t get a bite.",
+    "attribution": "브라질에서 쓰이는 포르투갈어 속담",
+    "sourceUrl": "https://hemeroteca-pdf.bn.gov.br/706736/per706736_1904_00575.pdf#page=1",
+    "region": "americas"
+  },
+  {
+    "id": "a-canoe-can-cross",
+    "language": "mi",
+    "original": "He moana pukepuke e ekengia e te waka.",
+    "ko": "거친 바다도 카누로 건널 수 있다.",
+    "en": "A canoe can still cross a rough sea.",
+    "attribution": "마오리어 속담",
+    "sourceUrl": "https://natlib.govt.nz/records/45264313",
+    "region": "oceania"
+  },
+  {
+    "id": "small-but-precious",
+    "language": "mi",
+    "original": "Ahakoa he iti, he pounamu.",
+    "ko": "작아도 귀한 녹옥이다.",
+    "en": "Small as it is, it’s greenstone.",
+    "attribution": "마오리어 속담",
+    "sourceUrl": "https://www.kapiticoastlibraries.govt.nz/services-at-our-libraries/maori/te-reo/whakatauki/",
+    "region": "oceania"
+  },
+  {
+    "id": "lead-by-serving",
+    "language": "sm",
+    "original": "O le ala i le pule o le tautua.",
+    "ko": "다른 이를 섬기는 일이 리더가 되는 길이다.",
+    "en": "The way to leadership begins with serving others.",
+    "attribution": "사모아어 속담",
+    "sourceUrl": "https://natlib.govt.nz/blog/posts/samoan-language-week-2015",
+    "region": "oceania"
+  },
+  {
+    "id": "many-schools",
+    "language": "haw",
+    "original": "ʻAʻohe pau ka ʻike i ka hālau hoʻokahi.",
+    "ko": "한 배움터에 모든 지식이 있는 것은 아니다.",
+    "en": "No single school holds all knowledge.",
+    "attribution": "하와이어 속담",
+    "sourceUrl": "https://hilo.hawaii.edu/chancellor/stories/2023/07/07/hale-kuamoo-seconf-episode-sentence-pattern/",
+    "region": "oceania"
+  },
+  {
+    "id": "rain-follows-the-forest",
+    "language": "haw",
+    "original": "Hahai no ka ua i ka ululaʻau.",
+    "ko": "비는 숲을 따라온다.",
+    "en": "Rain follows the forest.",
+    "attribution": "하와이어 속담",
+    "sourceUrl": "https://hilo.hawaii.edu/demo/proverbs.php",
+    "region": "oceania"
+  },
+  {
+    "id": "a-day-on-the-road",
+    "language": "vi",
+    "original": "Đi một ngày đàng, học một sàng khôn.",
+    "ko": "하루 길을 나서면 지혜를 한 키만큼 얻는다.",
+    "en": "A day on the road earns a basketful of wisdom.",
+    "attribution": "베트남어 속담",
+    "sourceUrl": "https://commencement.utdallas.edu/student-speeches/spring-2026-graduation/angie-vo/",
+    "region": "southeast-asia"
+  },
+  {
+    "id": "the-short-blanket",
+    "language": "tl",
+    "original": "Habang maikli ang kumot, matutong mamaluktot.",
+    "ko": "담요가 짧으면 몸을 웅크리는 법을 배워라.",
+    "en": "When the blanket is short, learn to curl up.",
+    "attribution": "타갈로그어 속담",
+    "sourceUrl": "https://www.tagalogtranslate.com/tools/tagalog-proverbs/",
+    "region": "southeast-asia"
+  }
+]

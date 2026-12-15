@@ -19,6 +19,7 @@ import {
   createApp,
   handleKey,
   liveSuspect,
+  offerDeal,
   playTime,
   resumeApp,
   slackCheck,
@@ -184,19 +185,20 @@ let currentStats = (): Stats => stats;
 /** A deal won is not dealt again in the same draw mode. */
 const wonAlready = (seed: number, drawMode: DrawMode) => pastGame(currentStats(), seed, drawMode, 'won') !== undefined;
 
-const dealer: Dealer = (drawMode) => {
+const dealer: Dealer = (drawMode, skipSeed) => {
+  const excluded = (seed: number) => seed === skipSeed || wonAlready(seed, drawMode);
   const fresh = () => {
     let seed = randomSeed();
-    while (wonAlready(seed, drawMode)) seed = randomSeed();
+    while (excluded(seed)) seed = randomSeed();
     return seed;
   };
-  if (anyDeal) return { seed: fresh(), verified: false };
+  if (anyDeal) return { seed: fresh(), verified: false, preview: 'any' };
   // Normally a seed is waiting. If not, finding one here takes well under a second.
   let seed = ready[drawMode].shift();
-  while (seed !== undefined && wonAlready(seed, drawMode)) seed = ready[drawMode].shift();
+  while (seed !== undefined && excluded(seed)) seed = ready[drawMode].shift();
   seed ??= findWinnableSeed(drawMode, fresh, { redeals });
   refill(drawMode);
-  return seed === undefined ? { seed: fresh(), verified: false } : { seed, verified: true };
+  return { seed: seed ?? fresh(), verified: seed !== undefined, preview: 'verified' };
 };
 
 const drawMode: DrawMode = values.draw === '3' ? 3 : 1;
@@ -232,6 +234,7 @@ if (resumed && saved && (seedAsked === undefined || saved.play === 'counted')) {
 } else {
   const first = seedAsked === undefined ? dealer(drawMode) : { seed: seedAsked, verified: false };
   app = createApp(deal(first.seed, drawMode, redeals), { ...options, verified: first.verified });
+  if (seedAsked === undefined) app = offerDeal(app, first, drawMode, true);
 }
 refill(app.game.drawMode);
 
@@ -277,6 +280,21 @@ function saveIfChanged(): void {
  * its other games take the level it was given. One left unrated when
  * soliterminal quit is rated on a later run.
  */
+let ratingOffer = false;
+function rateOfferIfNeeded(): void {
+  const offer = app.dealOffer;
+  if (!offer || offer.level !== undefined || ratingOffer) return;
+  ratingOffer = true;
+  solver.rate(deal(offer.seed, offer.drawMode, app.redeals), (level) => {
+    ratingOffer = false;
+    if (app.dealOffer === offer) {
+      app = { ...app, dealOffer: { ...offer, level, verified: offer.verified || level > 0 } };
+      render();
+    }
+    rateOfferIfNeeded();
+  });
+}
+
 let rating: GameRecord | undefined;
 function rateIfNeeded(): void {
   if (rating) return;
@@ -328,6 +346,7 @@ function shareIfAgreed(): void {
 let culpritFile: string | undefined;
 let culpritSeen = -1;
 function syncCulprits(): void {
+  if (app.dealOffer?.initial) return;
   const first = app.history[0] ?? app.game;
   const path = culpritPath(statsFile, { seed: first.seed, drawMode: first.drawMode, limit: first.redealsLeft });
   if (path !== culpritFile) {
@@ -361,6 +380,7 @@ let kept = false;
  * clock up to date); a finished game is removed. Says whether a game is kept.
  */
 function saveGame(always = false): boolean {
+  if (app.dealOffer?.initial) return false;
   if (!always && app.game === keptGame && app.history === keptHistory && app.play === keptPlay) return kept;
   keptGame = app.game;
   keptHistory = app.history;
@@ -478,7 +498,7 @@ function scheduleAuto(): void {
 /** Asks the solver about the current position whenever it is new. */
 let judgedVersion = -1;
 function judgeIfNeeded(): void {
-  if (app.status !== 'checking' || judgedVersion === app.version) return;
+  if (app.dealOffer?.initial || app.status !== 'checking' || judgedVersion === app.version) return;
   const version = app.version;
   judgedVersion = version;
   solver.judge(app.game, (verdict, next) => {
@@ -557,6 +577,7 @@ stdin.on('keypress', (str: string | undefined, key) => {
   syncCulprits();
   app = handleKey(app, name, Date.now(), dealer);
   if (app.quit) quit();
+  rateOfferIfNeeded();
   saveIfChanged();
   render();
   scheduleAuto();
@@ -575,9 +596,10 @@ setInterval(render, 1000).unref();
 // Write the game straight away, so a tool looking at the file sees the game on screen.
 saveGame(true);
 syncCulprits();
-removeOldCulprits(statsFile, culpritFile!);
+if (culpritFile !== undefined) removeOldCulprits(statsFile, culpritFile);
 render();
 scheduleAuto();
+rateOfferIfNeeded();
 rateIfNeeded();
 shareIfAgreed();
 judgeIfNeeded();

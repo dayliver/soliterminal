@@ -5,7 +5,7 @@ export type Fg = 'text' | 'red' | 'black' | 'back' | 'dim' | 'key' | 'header' | 
  * `cursor` go on key labels only. `chosen` is the one highlight on a card: the
  * card the arrows have chosen in a column, its face tinted but its suit color kept.
  */
-export type Bg = 'none' | 'card' | 'back' | 'hold' | 'cursor' | 'chosen';
+export type Bg = 'none' | 'card' | 'back' | 'hold' | 'cursor' | 'chosen' | 'warning';
 
 export interface Style {
   readonly fg?: Fg;

@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { type App, CEREMONY_MS, DEFEAT_MS, abandon, choiceKey, animating, applyAhead, applyDeepVerdict, applyVerdict, createApp, withCulprits, handleKey, liveSuspect, playTime, redealsUsed, slackCheck, stampDialog, tick, viewOf } from '../src/app.ts';
+import { type App, CEREMONY_MS, DEFEAT_MS, abandon, choiceKey, animating, applyAhead, applyDeepVerdict, applyVerdict, createApp, withCulprits, handleKey, liveSuspect, offerDeal, playTime, redealsUsed, slackCheck, stampDialog, tick, viewOf } from '../src/app.ts';
 import { type GameRecord, lossId, statsFor } from '../src/stats.ts';
 import { deal, draw, isWon, pile, positionKey } from '../src/core/klondike.ts';
 import { normalizeKey } from '../src/ui/input.ts';
@@ -298,7 +298,7 @@ describe('cursor', () => {
     const lost = press(start, 'w', 'a').game;
     const app = press(applyAhead(start, lost, 'lost'), 'w', 'enter');
     assert.match(app.message, /^Careful: one of its two places loses the game\. Where to: a or s\?/);
-    assert.deepEqual(viewOf(app, 0).danger, { message: true });
+    assert.deepEqual(viewOf(app, 0).danger, { message: true, multiple: true });
   });
 
   test('down with cards in hand puts them back and starts choosing in their column', () => {
@@ -732,7 +732,7 @@ describe('live winnability', () => {
     const dialog = viewOf(app, 0).dialog!;
     assert.equal(dialog.danger, true);
     assert.match(dialog.lines.join(' '), /0%.*Try again\?/);
-    assert.deepEqual(dialog.choices, ['Back to the last winnable spot', 'Restart this deal', 'New deal', 'Play on', 'Quit (your game is kept)']);
+    assert.deepEqual(dialog.choices, ['Back to the last winnable spot', 'Restart this deal', 'New deal', 'Quit (your game is kept)']);
     // Other keys do nothing while the question is up.
     assert.equal(press(app, 's'), app);
   });
@@ -791,14 +791,61 @@ describe('live winnability', () => {
     assert.equal(press(app, 'down', 'down', 'enter').game.seed, 1000);
   });
 
-  test('esc plays on without asking again until it is winnable once more', () => {
-    let app = press(createApp(position(), { verified: true }), 'w', 'a');
-    app = press(applyVerdict(app, app.version, 'lost'), 'escape');
-    assert.equal(app.dialog, undefined);
-    app = press(app, 'q');
-    app = applyVerdict(app, app.version, 'lost');
-    assert.equal(app.dialog, undefined);
-    assert.equal(app.status, 'lost');
+  test('esc leaves the loss dialog up and drawing cannot advance the board', () => {
+    const playing = press(createApp(position(), { verified: true }), 'w', 'a');
+    const lost = applyVerdict(playing, playing.version, 'lost');
+    const after = press(lost, 'escape', 'q');
+    assert.equal(after.dialog, 'lost');
+    assert.equal(after.status, 'lost');
+    assert.equal(after.game, lost.game);
+    assert.equal(after.stats, lost.stats);
+  });
+
+  test('a loss without a known winnable position offers restart and a new deal', () => {
+    const playing = press(createApp(deal(5)), 'q');
+    const lost = applyVerdict(playing, playing.version, 'lost');
+    assert.deepEqual(viewOf(lost, 0).dialog?.choices, ['Restart this deal', 'New deal', 'Quit (your game is kept)']);
+    assert.equal(press(lost, 'z').dialog, 'lost');
+    assert.equal(press(lost, 'n').game.seed, 1000);
+  });
+
+  test('a solver loss replaces the help screen with the retry choices', () => {
+    const playing = press(createApp(position(), { verified: true }), 'w', 'a', ...menu('help'));
+    assert.equal(playing.showHelp, true);
+    const lost = applyVerdict(playing, playing.version, 'lost');
+    assert.equal(lost.showHelp, false);
+    assert.equal(lost.dialog, 'lost');
+    assert.equal(press(lost, 'z').status, 'winnable');
+  });
+
+  test('new deal preview waits for the rating and only records a loss when accepted', () => {
+    const dealer = () => ({ seed: 1000, verified: true, preview: 'verified' as const });
+    const playing = press(createApp(position(), { verified: true }), 'w', 'a', ...menu('new'));
+    const offered = handleKey(playing, 'enter', 50_000, dealer);
+    assert.equal(offered.dialog, 'deal');
+    assert.match(viewOf(offered, 0).dialog!.lines.join(' '), /Seed 1000.*Checking/);
+    assert.equal(press(offered, 'enter').game, playing.game);
+    assert.equal(press(offered, 'escape').game, playing.game);
+    assert.equal(offered.stats, playing.stats);
+
+    const rated = { ...offered, dealOffer: { ...offered.dealOffer!, level: 3 as const } };
+    assert.match(viewOf(rated, 0).dialog!.lines.join(' '), /Hard/);
+    const skipped = handleKey(rated, 'a', 51_000, (mode, skip) => {
+      assert.deepEqual([mode, skip], [1, 1000]);
+      return { seed: 1001, verified: true, preview: 'verified' };
+    });
+    assert.equal(skipped.dealOffer?.seed, 1001);
+    assert.equal(skipped.stats, playing.stats);
+    const accepted = press(rated, 'p');
+    assert.equal(accepted.game.seed, 1000);
+    assert.equal(accepted.stats.games[0]?.result, 'lost');
+  });
+
+  test('a random deal without a verified win can be skipped at startup', () => {
+    const app = createApp(deal(5));
+    const offered = offerDeal(app, { seed: 5, verified: false, preview: 'verified' }, 1, true);
+    assert.deepEqual(viewOf(offered, 0).dialog!.choices, ['Another deal', 'Quit']);
+    assert.equal(press(offered, 'escape').quit, true);
   });
 
   test('restart from the menu asks first; enter or space confirms, esc cancels', () => {
@@ -844,6 +891,20 @@ describe('live winnability', () => {
     assert.match(header('checking'), /Win …$/);
     assert.match(header('unclear'), /Win \?$/);
     assert.match(header('lost'), /Win 0%$/);
+  });
+
+  test('only an undecided verdict highlights the header while the cards keep their colors', () => {
+    const game = deal(1);
+    const cursor = pile.tableau(0);
+    const normal = renderKlondike(game, { cursor, status: 'winnable' });
+    const unclear = renderKlondike(game, { cursor, status: 'unclear' });
+    assert.equal(unclear.get(0, 0).bg, 'warning');
+    assert.equal(unclear.get(unclear.width - 2, 0).bg, 'warning');
+    assert.equal(unclear.get(unclear.width - 2, 0).bold, true);
+    assert.equal(normal.get(0, 0).bg, 'none');
+    for (let y = 1; y < unclear.height; y++) {
+      for (let x = 0; x < unclear.width; x++) assert.deepEqual(unclear.get(x, y), normal.get(x, y));
+    }
   });
 });
 
@@ -1192,15 +1253,26 @@ describe('known positions and looking ahead', () => {
   test('the warning stands out: a red line with a warning sign, and the sign in the header', () => {
     const app = press(applyAhead(start(), onQ, 'lost'), 'w');
     const view = viewOf(app, 0);
-    assert.deepEqual(view.danger, { message: true });
-    const text = renderKlondike(app.game, view).toText();
+    assert.deepEqual(view.danger, { message: true, multiple: true });
+    const warning = renderKlondike(app.game, view);
+    const text = warning.toText();
     assert.match(text.split('\n')[0]!, /Win ⚠$/);
     assert.match(text, /⚠ Holding 7♦\. Careful/);
     // Nothing in hand, or nothing known to lose: the tick and the usual prompt.
     assert.equal(viewOf(press(app, 'escape'), 0).danger, undefined);
     const calm = viewOf(press(start(), 'w'), 0);
     assert.equal(calm.danger, undefined);
-    assert.match(renderKlondike(start().game, calm).toText().split('\n')[0]!, /Win ✓$/);
+    const board = renderKlondike(start().game, calm);
+    assert.match(board.toText().split('\n')[0]!, /Win ✓$/);
+    assert.equal(warning.get(0, 0).bg, 'warning');
+    assert.equal(warning.get(0, 3).bg, 'warning');
+    assert.equal(warning.get(warning.width - 1, 3).bg, 'warning');
+    assert.equal(board.get(0, 3).bg, 'none');
+    for (let x = 1; x < warning.width - 1; x++) {
+      assert.deepEqual(warning.get(x, 3), board.get(x, 3));
+    }
+    const back = press(app, 'escape');
+    assert.equal(renderKlondike(back.game, viewOf(back, 0)).get(0, 3).bg, 'none');
   });
 
   test('a win that needs every redeal left is marked: no redeal to spare', () => {
@@ -1365,10 +1437,8 @@ describe('losing and trying again', () => {
     assert.equal(animating(done), false);
     assert.equal(viewOf(done, 99_000).defeat, DEFEAT_MS);
     assert.ok(renderKlondike(done.game, viewOf(done, 99_000)).toText().includes('No way to win'));
-    assert.equal(viewOf(press(done, 'escape'), 99_000).defeat, undefined);
-    // Playing on after a loss: no second shake.
-    const on = press(done, 'escape', 'q');
-    assert.equal(applyVerdict(on, on.version, 'lost').defeat, undefined);
+    assert.equal(viewOf(press(done, 'escape'), 99_000).defeat, DEFEAT_MS);
+    assert.equal(viewOf(press(done, 'z'), 99_000).defeat, undefined);
   });
 });
 

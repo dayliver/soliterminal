@@ -160,6 +160,10 @@ question works the same way.
 | Animation on / off | Card animation (same as `v`) |
 | Quit | Your game is kept |
 
+When a random deal is offered, the dialog shows its seed, draw mode and estimated
+difficulty. Choose Play this deal or Another deal. Passing over an offer leaves
+your record as it was.
+
 After a win the results offer Quit too: the next start deals a new game. The
 `Win 0%` choices offer it as well, and keep the game.
 
@@ -182,9 +186,10 @@ The header always says where you stand:
 | `Win 0%` | It can no longer be won |
 
 At `Win 0%` the board shakes, the loss goes on record straight away, and you
-choose: back to the last winnable position (`z` does this too), start the deal
-over, a new deal, or play on (`Esc`). If the game was lost a few moves back, the
-dialog says how many, and going back goes to just before them.
+can return to the last proven winnable position (`z`), if one is known. You can
+also restart the deal, start a new deal, or quit. The dialog stays open when you
+press `Esc`. If the game was lost a few moves back, the dialog says how many,
+and going back goes to just before them.
 
 ### Losing your way to a win
 

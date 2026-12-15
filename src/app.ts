@@ -77,7 +77,19 @@ export interface Culprit {
 export type Status = 'checking' | Verdict;
 
 /** Hands out deals. `verified` means a solver has proven the deal winnable. */
-export type Dealer = (drawMode: DrawMode) => { readonly seed: number; readonly verified: boolean };
+interface DealCandidate {
+  readonly seed: number;
+  readonly verified: boolean;
+  readonly preview?: 'verified' | 'any';
+}
+export type Dealer = (drawMode: DrawMode, skipSeed?: number) => DealCandidate;
+
+interface DealOffer extends DealCandidate {
+  readonly drawMode: DrawMode;
+  readonly initial: boolean;
+  readonly returnTo?: DialogKind;
+  readonly level?: Level;
+}
 
 /**
  * Everything the running game knows. `handleKey`, `tick` and `applyVerdict`
@@ -118,9 +130,8 @@ export interface App {
   /** When the dialog came up, so a key already on its way is not taken as the answer. */
   readonly dialogAt?: number;
   /** The deal asked for with --seed while a game was kept: the `seed` dialog offers it. */
+  readonly dealOffer?: DealOffer;
   readonly seedOffer?: { readonly seed: number; readonly drawMode: DrawMode };
-  /** The player chose to play on after a loss; do not ask again until it is winnable. */
-  readonly playingOn: boolean;
   /**
    * Positions the moves that lost this deal before led to, and whether each
    * is proven lost: see {@link Culprit}. Kept for the deal, through restarts,
@@ -217,7 +228,7 @@ export interface App {
   readonly quit: boolean;
 }
 
-export type DialogKind = 'menu' | 'restart' | 'new' | 'lost' | 'won' | 'share' | 'seed' | 'quit' | 'hint';
+export type DialogKind = 'menu' | 'restart' | 'new' | 'lost' | 'won' | 'share' | 'seed' | 'quit' | 'hint' | 'deal';
 
 export interface DealsScreen {
   readonly typed: string;
@@ -291,7 +302,6 @@ export function createApp(game: KlondikeState, options: AppOptions = {}): App {
     known: new Map(),
     lastWinnable: verified ? { game, history: [] } : undefined,
     verified,
-    playingOn: false,
     culprits: new Map(),
     culpritOutbox: [],
     cursor: pile.tableau(0),
@@ -461,8 +471,8 @@ function shareSpec(app: App): DialogSpec {
 
 /** The choices after a proven loss, saying how far back it may have been lost when that is more than one move. */
 function lostSpec(app: App): DialogSpec {
-  const since = app.history.length - (app.lastWinnable?.history.length ?? 0);
-  const playOn = (a: App): App => ({ ...close(a), playingOn: true, message: 'Playing on. This deal can no longer be won.' });
+  const snap = app.lastWinnable;
+  const since = snap ? app.history.length - snap.history.length : 0;
   const culprit = culpritOf(app);
   const proven = culprit === undefined ? undefined : app.culprits.get(culprit);
   const blame = proven === true ? ['The move that lost it is blocked from now on.'] : proven === false ? ['Going that way again will be warned about first.'] : [];
@@ -470,13 +480,12 @@ function lostSpec(app: App): DialogSpec {
     title: 'No way to win from here',
     lines: [...(since <= 1 ? ['Win chance is now 0%. Try again?'] : [`It was lost within the last ${since} moves.`, 'Going back goes to just before them.']), ...blame],
     choices: [
-      { label: 'Back to the last winnable spot', act: backToWinnable },
+      ...(snap ? [{ label: 'Back to the last winnable spot', act: backToWinnable }] : []),
       { label: 'Restart this deal', act: restart },
       { label: 'New deal', act: (a, now, dealer) => newGame(a, dealer, now) },
-      { label: 'Play on', act: playOn },
       { label: 'Quit (your game is kept)', act: quitNow },
     ],
-    cancel: playOn,
+    cancel: (a) => a,
     danger: true,
   };
 }
@@ -532,12 +541,38 @@ function quitSpec(app: App): DialogSpec {
   };
 }
 
+function dealSpec(app: App, offer: DealOffer): DialogSpec {
+  const playable = offer.verified || offer.preview === 'any';
+  const level = offer.level === undefined ? 'Checking…' : ['Unrated', 'Easy', 'Medium', 'Hard'][offer.level];
+  const cancel = (a: App): App =>
+    offer.initial ? quitNow(a) : { ...a, dealOffer: undefined, dialog: offer.returnTo, choice: 0 };
+  return {
+    title: 'Choose a new deal',
+    lines: [
+      `Seed ${offer.seed} · Draw ${offer.drawMode}`,
+      `Estimated difficulty: ${level}`,
+      offer.verified ? 'A winning line was found.' : 'No winning line was verified.',
+    ],
+    choices: [
+      ...(playable ? [{
+        label: 'Play this deal',
+        act: (a: App, now: number) => offer.level === undefined ? a : startDeal(a, offer.seed, offer.drawMode, offer.verified, 'New game.', now),
+      }] : []),
+      { label: 'Another deal', act: (a, _now, dealer) => offerDeal(a, dealer(offer.drawMode, offer.seed), offer.drawMode, offer.initial, offer.returnTo) },
+      { label: offer.initial ? 'Quit' : 'Cancel', act: cancel },
+    ],
+    cancel,
+  };
+}
+
 function specOf(app: App): DialogSpec | undefined {
   switch (app.dialog) {
     case undefined:
       return undefined;
     case 'quit':
       return quitSpec(app);
+    case 'deal':
+      return app.dealOffer ? dealSpec(app, app.dealOffer) : undefined;
     case 'hint':
       return hintSpec();
     case 'menu':
@@ -568,7 +603,7 @@ export function viewOf(app: App, now: number): View {
   const elapsedMs = playTime(app, now);
   const warning = app.dialog ? undefined : heldWarning(app);
   return {
-    danger: warning === undefined ? undefined : { message: app.message.includes(warning) },
+    danger: warning === undefined ? undefined : { message: app.message.includes(warning.text), multiple: warning.multiple },
     tight: noSlack(app) || undefined,
     cursor: app.cursor,
     selected: app.selected,
@@ -835,7 +870,6 @@ function settleWinnable(app: App, next?: SolverMove): App {
   return {
     ...app,
     status: 'winnable',
-    playingOn: false,
     // Winnable now means winnable at every step on the way here: nothing left to suspect.
     suspect: undefined,
     lastWinnable: { game: app.game, history: app.history },
@@ -848,15 +882,19 @@ function settleWinnable(app: App, next?: SolverMove): App {
  * A warning when the cards in hand have a known losing place to go. Which
  * place is not said: the choice stays the player's.
  */
-function heldWarning(app: App): string | undefined {
+function heldWarning(app: App): { text: string; multiple: boolean } | undefined {
   const held = app.held;
   if (!held) return undefined;
   const results = destinations(app.game, held.from, held.count).map((to) => place(app.game, held, to));
   const ends = results.flatMap((r) => (r.ok ? [app.known.get(positionKey(r.state))?.verdict] : []));
   const lost = ends.filter((v) => v === 'lost').length;
   if (lost === 0) return undefined;
-  if (lost === ends.length) return 'Careful: wherever it goes, the game is lost.';
-  return ends.length === 2 ? 'Careful: one of its two places loses the game.' : 'Careful: one place it can go loses the game.';
+  const text = lost === ends.length
+    ? 'Careful: wherever it goes, the game is lost.'
+    : ends.length === 2
+      ? 'Careful: one of its two places loses the game.'
+      : 'Careful: one place it can go loses the game.';
+  return { text, multiple: ends.length > 1 };
 }
 
 /**
@@ -868,9 +906,8 @@ function commit(app: App, result: Result, now: number, onError: (e: MoveError) =
   if (!result.ok) return say(app, onError(result.error));
   const refused = blocked(app, result.state);
   if (refused) return refused;
-  // The first card moved makes this a played game. Drawing alone only looks through the stock,
-  // and moves in a game already lost and played on do not start a new one.
-  const counting = app.play === 'fresh' && !isDraw && !app.playingOn;
+  // The first card moved makes this a played game. Drawing alone only looks through the stock.
+  const counting = app.play === 'fresh' && !isDraw;
   const base: App = counting ? { ...app, play: 'counted', gameAt: app.gameAt ?? now } : app;
   // The cursor stays where the cards came from: the card turned up there, or the next one in the waste, is usually what comes next.
   let next: App = {
@@ -910,7 +947,7 @@ function pick(app: App, from: PileId, count?: number): App {
   const exact = count !== undefined && from.kind === 'tableau' ? Math.min(count, max) : undefined;
   const what = exact !== undefined ? runName(app, from, exact) : max > 1 ? pileName(from) : leadCard(app, from);
   const next: App = { ...app, cursor, held: { from, count: exact } };
-  return { ...next, message: `Holding ${what}. ${heldWarning(next) ?? 'Where does it go?'}` };
+  return { ...next, message: `Holding ${what}. ${heldWarning(next)?.text ?? 'Where does it go?'}` };
 }
 
 function drop(app: App, to: PileId, now: number): App {
@@ -1047,7 +1084,7 @@ function offerTargets(app: App, from: PileId, count: number | undefined, to: rea
   const keys = orList(to.map((p) => keyLabel(p)));
   const warning = heldWarning(next);
   const ask = `Where to: ${keys}? Its key, or arrows and Enter.`;
-  return { ...next, message: warning ? `${warning} ${ask}` : ask };
+  return { ...next, message: warning ? `${warning.text} ${ask}` : ask };
 }
 
 /**
@@ -1096,9 +1133,15 @@ function startDeal(app: App, seed: number, drawMode: DrawMode, verified: boolean
   return { ...fresh(left, deal(seed, drawMode, app.redeals), verified, greeting(left, seed, drawMode, first)), nextDrawMode: drawMode };
 }
 
+export function offerDeal(app: App, candidate: DealCandidate, drawMode: DrawMode, initial = false, returnTo?: DialogKind): App {
+  const level = !candidate.verified && candidate.preview !== 'any' ? 0 : undefined;
+  return { ...app, dialog: 'deal', choice: 0, held: undefined, dealOffer: { ...candidate, drawMode, initial, returnTo, level } };
+}
+
 function newGame(app: App, dealer: Dealer, now: number, drawMode = app.nextDrawMode): App {
-  const { seed, verified } = dealer(drawMode);
-  return startDeal(app, seed, drawMode, verified, 'New game.', now);
+  const candidate = dealer(drawMode, app.game.seed);
+  if (candidate.preview) return offerDeal(app, candidate, drawMode, false, app.dialog === 'new' ? undefined : app.dialog);
+  return startDeal(app, candidate.seed, drawMode, candidate.verified, 'New game.', now);
 }
 
 /**
@@ -1131,11 +1174,10 @@ function switchDraw(app: App, dealer: Dealer, now: number): App {
 
 function backToWinnable(app: App, now: number): App {
   const snap = app.lastWinnable;
-  if (!snap) return restart(app, now);
+  if (!snap) return app;
   return {
     ...moved(app, snap.game, snap.history, now),
     status: 'winnable',
-    playingOn: false,
     message: 'Back to the last winnable position.',
   };
 }
@@ -1462,7 +1504,7 @@ export function applyVerdict(app: App, version: number, verdict: Verdict, next?:
       const known = liveSuspect(app);
       const suspect = known ?? { game: app.game, at: app.history.length };
       // Say so the moment it happens: this move may be the one that loses the game.
-      const warn = !known && !app.playingOn && app.message === '';
+      const warn = !known && app.message === '';
       const message = warn ? 'Win ? : a win from here is not confirmed yet. Checking deeper; z undoes.' : app.message;
       return { ...app, status: 'unclear', suspect, message };
     }
@@ -1476,11 +1518,10 @@ export function applyVerdict(app: App, version: number, verdict: Verdict, next?:
  * against the next try, and the board shakes behind the retry choices.
  */
 function lose(app: App, now: number): App {
-  if (app.playingOn) return { ...app, status: 'lost' };
   // A deal already won stays won: cards taken back after the win can lose the board, not the game.
   if (app.play === 'won') return { ...app, status: 'lost', message: 'No win from here now, but this deal is already won.' };
   const culprit = culpritOf(app);
-  let next: App = { ...app, status: 'lost', dialog: 'lost', held: undefined, message: '', defeat: { at: now, done: false } };
+  let next: App = { ...leaveScreen(app), dealOffer: undefined, status: 'lost', dialog: 'lost', held: undefined, message: '', defeat: { at: now, done: false } };
   if (culprit !== undefined) next = withCulprits(next, [{ key: culprit, proven: next.known.get(culprit)?.verdict === 'lost' }], true);
   return recordDefeat(next, culprit ?? positionKey(app.game), now);
 }
@@ -1540,7 +1581,7 @@ export function applyAhead(app: App, game: KlondikeState, verdict: Verdict, next
   if (app.status === 'checking' && positionKey(app.game) === positionKey(game)) return applyVerdict(app, app.version, verdict, next, now);
   app = remember(app, game, verdict, next);
   const warning = verdict === 'lost' && !app.dialog ? heldWarning(app) : undefined;
-  return warning ? { ...app, message: warning } : app;
+  return warning ? { ...app, message: warning.text } : app;
 }
 
 /** Whether the runner should keep ticking: auto-complete steps, the ceremony, or confetti behind the results. */

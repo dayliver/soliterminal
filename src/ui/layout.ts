@@ -28,7 +28,7 @@ export interface View {
    * The cards in hand have a place to go that loses: the header shows a warning
    * sign instead of the tick, and the message, when it is the warning, is red.
    */
-  readonly danger?: { readonly message: boolean };
+  readonly danger?: { readonly message: boolean; readonly multiple: boolean };
   /** Winnable, but it takes every redeal left: shown as a tick with a mark. */
   readonly tight?: boolean;
   /** A box drawn over the board that asks the player to choose. */
@@ -205,7 +205,10 @@ export function renderKlondike(state: KlondikeState, view: View, options: Layout
   };
 
   // --- header --------------------------------------------------------------
-  buf.put(1, ROW.header, `soliterminal ${g.sep} Klondike ${g.sep} Draw ${state.drawMode}`, { fg: 'header' });
+  const riskyChoice = view.danger?.multiple === true;
+  const headerBg = view.status === 'unclear' || riskyChoice ? 'warning' : 'none';
+  if (headerBg === 'warning') buf.put(0, ROW.header, ' '.repeat(width), { bg: headerBg });
+  buf.put(1, ROW.header, `soliterminal ${g.sep} Klondike ${g.sep} Draw ${state.drawMode}`, { fg: 'header', bg: headerBg });
   const stats = `Moves ${state.moves}` + (view.elapsedMs === undefined ? '' : `  ${formatTime(view.elapsedMs)}`);
   // Winnability: ✓ proven, … still checking, ? could not tell in time, 0% proven lost.
   let verdict =
@@ -222,10 +225,11 @@ export function renderKlondike(state: KlondikeState, view: View, options: Layout
     else if (view.tight) verdict = { text: `${g.yes}!`, fg: 'message' };
   }
   const tail = verdict ? `  Win ${verdict.text}` : '';
-  let hx = buf.put(width - 1 - textWidth(stats + tail), ROW.header, stats, { fg: 'dim' });
+  let hx = buf.put(width - 1 - textWidth(stats + tail), ROW.header, stats, { fg: 'dim', bg: headerBg });
   if (verdict) {
-    hx = buf.put(hx, ROW.header, '  Win ', { fg: 'dim' });
-    buf.put(hx, ROW.header, verdict.text, { fg: verdict.fg, bold: view.status === 'lost' || view.danger !== undefined || view.tight === true });
+    hx = buf.put(hx, ROW.header, '  Win ', { fg: 'dim', bg: headerBg });
+    const bold = headerBg === 'warning' || view.status === 'lost' || view.danger !== undefined || view.tight === true;
+    buf.put(hx, ROW.header, verdict.text, { fg: verdict.fg, bg: headerBg, bold });
   }
 
   // --- top row: stock, waste, foundations ----------------------------------
@@ -306,6 +310,14 @@ export function renderKlondike(state: KlondikeState, view: View, options: Layout
 
   // --- footer --------------------------------------------------------------
   const footer = height - FOOTER_ROWS;
+  if (riskyChoice) {
+    // Frame the board from the margins so the warning does not mark a particular destination.
+    const right = left + geo.board;
+    for (let y = ROW.header + 1; y <= footer; y++) {
+      buf.put(left - 1, y, ' ', { bg: 'warning' });
+      buf.put(right, y, ' ', { bg: 'warning' });
+    }
+  }
   if (view.paused) buf.put(1, footer + 1, `${g.prompt} Paused. The clock waits until you come back.`, { fg: 'dim' });
   else if (view.message && view.danger?.message) buf.put(1, footer + 1, `${g.warn} ${view.message}`, { fg: 'red', bold: true });
   else if (view.message) buf.put(1, footer + 1, `${g.prompt} ${view.message}`, { fg: 'message' });
