@@ -96,10 +96,14 @@ export interface GameId {
   readonly at: number;
   /** Redeals the deal allows (`Infinity` for no limit). */
   readonly limit?: number;
+  /** The deal's level, when it was rated before the game ended (the new-deal dialog rates it): it need not be rated again. */
+  readonly level?: Level;
 }
 
-const limitOf = (game: GameId): { limit?: number | null } =>
-  game.limit === undefined ? {} : { limit: Number.isFinite(game.limit) ? game.limit : null };
+const limitOf = (game: GameId): { limit?: number | null; level?: Level } => ({
+  ...(game.limit === undefined ? {} : { limit: Number.isFinite(game.limit) ? game.limit : null }),
+  ...(game.level === undefined ? {} : { level: game.level }),
+});
 
 /** How a game ended. */
 export interface GameEnd extends GameId {
@@ -225,9 +229,14 @@ export function withSent(stats: Stats, ids: readonly string[]): Stats {
   return { ...stats, games: stats.games.map((g) => (done.has(g.id) && !g.sent ? { ...g, sent: true as const } : g)) };
 }
 
-/** The newest game with this deal that ended `result`, if any. */
-export function pastGame(stats: Stats, seed: number, drawMode: DrawMode, result: 'won' | 'lost'): GameRecord | undefined {
-  return stats.games.find((g) => g.seed === seed && g.drawMode === drawMode && g.result === result);
+/**
+ * The newest game with this deal that ended `result`, if any. `limit` is the
+ * deal's redeal limit (`Infinity` for none): the same seed with another limit
+ * is another deal. A record from before limits were kept goes with any.
+ */
+export function pastGame(stats: Stats, seed: number, drawMode: DrawMode, result: 'won' | 'lost', limit: number): GameRecord | undefined {
+  const kept = Number.isFinite(limit) ? limit : null;
+  return stats.games.find((g) => g.seed === seed && g.drawMode === drawMode && g.result === result && (g.limit === undefined || g.limit === kept));
 }
 
 export function winRate(m: ModeStats): number {
@@ -316,12 +325,13 @@ export function parseShare(json: unknown): ShareState | undefined {
 
 /**
  * The statistics file from before the log (`stats.json`): games newest
- * first, unfinished ones left out. Each game is given an id as it moves over.
+ * first, unfinished ones left out. Each game is given an id as it moves over, the same in every window.
  */
 export function parseLegacyStats(json: unknown): { games: GameRecord[]; share?: ShareState } {
   const o = typeof json === 'object' && json !== null ? (json as Record<string, unknown>) : {};
-  const games = (Array.isArray(o.games) ? o.games : []).flatMap((x) => {
-    const g = parseGame(x, newGameId());
+  // Named after what it says and where it is, so two windows moving the file at once name each game alike.
+  const games = (Array.isArray(o.games) ? o.games : []).flatMap((x, i) => {
+    const g = parseGame(x, createHash('sha256').update(`${i}/${JSON.stringify(x)}`).digest('hex').slice(0, 16));
     return g ? [g] : [];
   });
   const share = parseShare(o.share);

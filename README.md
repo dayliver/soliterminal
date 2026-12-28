@@ -161,10 +161,12 @@ question works the same way.
 | Quit | Your game is kept |
 
 When a random deal is offered, the dialog shows its seed, draw mode and estimated
-difficulty. Choose Play this deal or Another deal. Passing over an offer leaves
-your record as it was.
+difficulty, which takes a few seconds to work out. You can play the deal before
+then. Choose Play this deal or Another deal. Passing over an offer leaves your
+record as it was. The first deal of a run is offered the same way, with that deal
+on the board behind the dialog; there `Esc` leaves the question up, and Quit quits.
 
-After a win the results offer Quit too: the next start deals a new game. The
+After a win the results offer Quit too: the next start offers a new deal. The
 `Win 0%` choices offer it as well, and keep the game.
 
 Three redeals are allowed by default (`--redeals` changes it). How many are
@@ -184,6 +186,10 @@ The header always says where you stand:
 | `Win …` | Checking, usually for a fraction of a second |
 | `Win ?` | Not settled yet; a longer look carries on in the background |
 | `Win 0%` | It can no longer be won |
+
+At `Win ?`, and while the cards in your hand have several places to go of which
+one is known to lose, the header bar turns amber. In the second case the margins
+beside the board turn amber too, without marking which place loses.
 
 At `Win 0%` the board shakes, the loss goes on record straight away, and you
 can return to the last proven winnable position (`z`), if one is known. You can

@@ -47,8 +47,33 @@ describe('stats', () => {
     assert.equal(unrated(s)!.seed, 5);
     s = withLevel(s, unrated(s)!.id, 0);
     assert.equal(unrated(s), undefined);
-    assert.equal(pastGame(s, 5, 1, 'lost')?.lostAt, 38);
-    assert.equal(pastGame(s, 5, 3, 'lost'), undefined); // the other draw mode is another deal
+    assert.equal(pastGame(s, 5, 1, 'lost', 3)?.lostAt, 38);
+    assert.equal(pastGame(s, 5, 3, 'lost', 3), undefined); // the other draw mode is another deal
+    assert.equal(pastGame(s, 5, 1, 'lost', Infinity), undefined); // and so is another redeal limit
+    assert.equal(pastGame(s, 6, 1, 'lost', Infinity)?.seed, 6);
+    assert.equal(pastGame({ games: [{ ...s.games[1]!, limit: undefined }] }, 5, 1, 'lost', 0)?.seed, 5); // a record from before limits
+  });
+});
+
+describe('moving the old statistics file', () => {
+  test('two windows moving the same file name each game alike', () => {
+    const old = { games: [{ seed: 1, drawMode: 1, result: 'won', ms: 5, moves: 9, at: 1 }, { seed: 1, drawMode: 1, result: 'won', ms: 5, moves: 9, at: 1 }] };
+    const a = parseLegacyStats(old).games.map((g) => g.id);
+    assert.deepEqual(a, parseLegacyStats(JSON.parse(JSON.stringify(old))).games.map((g) => g.id));
+    assert.notEqual(a[0], a[1]); // two equal games are still two
+  });
+
+  test('a log that appeared meanwhile is left as it is', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'soliterminal-'));
+    try {
+      const log = join(dir, 'games.jsonl');
+      writeFileSync(join(dir, 'stats.json'), JSON.stringify({ games: [{ seed: 1, drawMode: 1, result: 'won', ms: 5, moves: 9, at: 1 }] }));
+      assert.equal(loadStats(log).games.length, 1);
+      appendStats(log, [{ game: { id: 'abcdef01', seed: 2, drawMode: 1, result: 'lost', ms: 1, moves: 1, at: 2 } }]);
+      assert.equal(loadStats(log).games.length, 2); // not moved over again
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

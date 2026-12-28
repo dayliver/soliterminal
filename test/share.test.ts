@@ -123,6 +123,17 @@ describe('sharing results', () => {
   });
 });
 
+describe('games the server cannot take', () => {
+  test('are left out instead of having every batch refused', () => {
+    const month = { ...played(1, 500)[0]!, id: 'f0000001', ms: 31 * 24 * 60 * 60 * 1000 };
+    const wide = { ...played(1, 501)[0]!, id: 'f0000002', limit: 200 };
+    const s = acceptShare(stats([month, wide, ...played(100)]));
+    assert.equal(unsent(s).length, 100);
+    const batch = sharePayload(s, 'soliterminal/test')!;
+    assert.ok(!batch.payload.games.some((g) => g.id === month.id || g.id === wide.id));
+  });
+});
+
 describe('the share server checks batches', async () => {
   const { validateBatch } = (await import('../server/src/validate.js' as string)) as { validateBatch: (b: unknown) => { ok: boolean; status?: number; games?: unknown[] } };
   const good = () => sharePayload(acceptShare(stats(played(100))), 'soliterminal/1.0')!.payload;
@@ -141,5 +152,12 @@ describe('the share server checks batches', async () => {
     assert.equal(validateBatch({ ...p, games: [{ ...p.games[0], result: 'maybe' }, ...p.games.slice(1)] }).ok, false);
     assert.equal(validateBatch({ ...p, v: 2 }).ok, false);
     assert.equal(validateBatch(EMPTY_STATS).ok, false);
+  });
+
+  test('a game counts once however often it is in the batch, and days must be real', () => {
+    const p = good();
+    assert.equal(validateBatch({ ...p, games: Array(100).fill(p.games[0]) }).status, 400);
+    assert.equal(validateBatch({ ...p, games: [p.games[0], ...p.games] }).ok, true);
+    for (const day of ['9999-99-99', '2026-02-30']) assert.equal(validateBatch({ ...p, games: [{ ...p.games[0], day }, ...p.games.slice(1)] }).ok, false);
   });
 });

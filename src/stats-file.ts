@@ -1,4 +1,4 @@
-import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, fstatSync, linkSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { type DimLevel, isDimLevel } from './ui/theme.ts';
@@ -47,8 +47,21 @@ function migrate(path: string): void {
   } catch {
     return;
   }
-  // Oldest first, as the log is written.
-  writeWhole(path, [...old.games].reverse().map((game) => eventLine({ game })).join(''));
+  // Oldest first, as the log is written. Linked into place only if no log is there yet:
+  // another window starting at the same moment may have moved the file and added a game since.
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    const tmp = `${path}.${process.pid}.tmp`;
+    writeFileSync(tmp, [...old.games].reverse().map((game) => eventLine({ game })).join(''));
+    try {
+      linkSync(tmp, path);
+    } catch {
+      // There is a log now: it wins.
+    }
+    rmSync(tmp, { force: true });
+  } catch {
+    return;
+  }
   if (old.share && !existsSync(sharePath(path))) saveShare(path, old.share);
 }
 

@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { type App, CEREMONY_MS, DEFEAT_MS, abandon, choiceKey, animating, applyAhead, applyDeepVerdict, applyVerdict, createApp, withCulprits, handleKey, liveSuspect, offerDeal, playTime, redealsUsed, slackCheck, stampDialog, tick, viewOf } from '../src/app.ts';
+import { type App, CEREMONY_MS, DEFEAT_MS, abandon, choiceKey, animating, applyAhead, applyDealLevel, applyDeepVerdict, applyVerdict, createApp, withCulprits, handleKey, liveSuspect, offerDeal, playTime, redealsUsed, slackCheck, stampDialog, tick, viewOf } from '../src/app.ts';
 import { type GameRecord, lossId, statsFor } from '../src/stats.ts';
 import { deal, draw, isWon, pile, positionKey } from '../src/core/klondike.ts';
 import { normalizeKey } from '../src/ui/input.ts';
@@ -818,13 +818,19 @@ describe('live winnability', () => {
     assert.equal(press(lost, 'z').status, 'winnable');
   });
 
-  test('new deal preview waits for the rating and only records a loss when accepted', () => {
+  test('new deal preview shows the rating when it comes and only records a loss when accepted', () => {
     const dealer = () => ({ seed: 1000, verified: true, preview: 'verified' as const });
     const playing = press(createApp(position(), { verified: true }), 'w', 'a', ...menu('new'));
     const offered = handleKey(playing, 'enter', 50_000, dealer);
     assert.equal(offered.dialog, 'deal');
     assert.match(viewOf(offered, 0).dialog!.lines.join(' '), /Seed 1000.*Checking/);
-    assert.equal(press(offered, 'enter').game, playing.game);
+    // Play does not wait for the rating; the level is kept with the deal when it comes.
+    const early = press(offered, 'enter');
+    assert.equal(early.game.seed, 1000);
+    assert.equal(early.rated, undefined);
+    assert.equal(applyDealLevel(early, 1000, 1, 2).rated, 2);
+    assert.equal(applyDealLevel(early, 1001, 1, 2).rated, undefined);
+    assert.equal(applyDealLevel(offered, 1000, 1, 3).dealOffer?.level, 3);
     assert.equal(press(offered, 'escape').game, playing.game);
     assert.equal(offered.stats, playing.stats);
 
@@ -839,13 +845,37 @@ describe('live winnability', () => {
     const accepted = press(rated, 'p');
     assert.equal(accepted.game.seed, 1000);
     assert.equal(accepted.stats.games[0]?.result, 'lost');
+    // The level found for the offer goes on the record of the game played, so it is not rated again.
+    assert.equal(accepted.rated, 3);
+    assert.equal(abandon({ ...accepted, play: 'counted' }).stats.games[0]?.level, 3);
+  });
+
+  test('cancelling an offer made by switching the draw mode changes nothing, the message included', () => {
+    const dealer = (mode: 1 | 3) => ({ seed: 2000 + mode, verified: true, preview: 'verified' as const });
+    const start = createApp(deal(5), { verified: true });
+    const offered = handleKey(handleKey(start, 'escape', 1_000, dealer), 'd', 2_000, dealer);
+    assert.deepEqual([offered.dialog, offered.dealOffer?.drawMode], ['deal', 3]);
+    const back = handleKey(offered, 'c', 3_000, dealer);
+    assert.deepEqual([back.dialog, back.game, back.nextDrawMode], [undefined, start.game, 1]);
+    assert.doesNotMatch(back.message, /Draw 3/);
+  });
+
+  test('the first offer of a run: the board behind is the deal offered, and esc does not quit', () => {
+    const app = createApp(deal(5), { verified: true });
+    const offered = offerDeal(app, { seed: 5, verified: true, preview: 'verified' }, 1, true);
+    assert.equal(press(offered, 'escape').dialog, 'deal');
+    assert.equal(press(offered, 'escape').quit, false);
+    const other = handleKey(offered, 'a', 50_000, () => ({ seed: 77, verified: true, preview: 'verified' }));
+    assert.deepEqual([other.dealOffer?.seed, other.game.seed], [77, 77]);
+    assert.equal(other.stats.games.length, 0);
+    assert.equal(handleKey(other, 'q', 51_000, () => ({ seed: 1, verified: true })).quit, true);
   });
 
   test('a random deal without a verified win can be skipped at startup', () => {
     const app = createApp(deal(5));
     const offered = offerDeal(app, { seed: 5, verified: false, preview: 'verified' }, 1, true);
     assert.deepEqual(viewOf(offered, 0).dialog!.choices, ['Another deal', 'Quit']);
-    assert.equal(press(offered, 'escape').quit, true);
+    assert.equal(press(offered, 'escape').quit, false);
   });
 
   test('restart from the menu asks first; enter or space confirms, esc cancels', () => {

@@ -12,6 +12,7 @@ import {
   type Dealer,
   animating,
   applyAhead,
+  applyDealLevel,
   applyDeepVerdict,
   applyRating,
   applyShared,
@@ -55,11 +56,7 @@ installWasmEngine();
 /** Winnable deals kept ready per draw mode, so a new game never has to wait. */
 const DEALS_AHEAD = 2;
 
-/** Set by the standalone build (scripts/build-binaries.ts), which has no package.json to read. */
-declare const SOLITERMINAL_VERSION: string | undefined;
-
 function version(): string | undefined {
-  if (typeof SOLITERMINAL_VERSION === 'string') return SOLITERMINAL_VERSION;
   try {
     return (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version?: string }).version;
   } catch {
@@ -183,7 +180,7 @@ function refill(drawMode: DrawMode): void {
 /** The statistics as they stand; the app's once it exists. */
 let currentStats = (): Stats => stats;
 /** A deal won is not dealt again in the same draw mode. */
-const wonAlready = (seed: number, drawMode: DrawMode) => pastGame(currentStats(), seed, drawMode, 'won') !== undefined;
+const wonAlready = (seed: number, drawMode: DrawMode) => pastGame(currentStats(), seed, drawMode, 'won', redeals) !== undefined;
 
 const dealer: Dealer = (drawMode, skipSeed) => {
   const excluded = (seed: number) => seed === skipSeed || wonAlready(seed, drawMode);
@@ -275,10 +272,9 @@ function saveIfChanged(): void {
 }
 
 /**
- * Rates finished games' deals in the background, one at a time, newest
- * first: a few seconds each on a worker of its own. A deal is rated once:
- * its other games take the level it was given. One left unrated when
- * soliterminal quit is rated on a later run.
+ * Rates the deal on offer in the new-deal dialog. Its level is shown while
+ * the offer is up, and kept with the deal if the player took it meanwhile.
+ * Then the next offer, if the player asked for another.
  */
 let ratingOffer = false;
 function rateOfferIfNeeded(): void {
@@ -287,14 +283,20 @@ function rateOfferIfNeeded(): void {
   ratingOffer = true;
   solver.rate(deal(offer.seed, offer.drawMode, app.redeals), (level) => {
     ratingOffer = false;
-    if (app.dealOffer === offer) {
-      app = { ...app, dealOffer: { ...offer, level, verified: offer.verified || level > 0 } };
-      render();
-    }
+    app = applyDealLevel(app, offer.seed, offer.drawMode, level);
+    saveIfChanged();
+    render();
     rateOfferIfNeeded();
   });
 }
 
+/**
+ * Rates finished games' deals in the background, one at a time, newest
+ * first: a few seconds each on a worker of its own. A deal is rated once:
+ * its other games take the level it was given, and a deal rated when it was
+ * offered goes on record with its level. One left unrated when soliterminal
+ * quit is rated on a later run.
+ */
 let rating: GameRecord | undefined;
 function rateIfNeeded(): void {
   if (rating) return;
@@ -596,7 +598,8 @@ setInterval(render, 1000).unref();
 // Write the game straight away, so a tool looking at the file sees the game on screen.
 saveGame(true);
 syncCulprits();
-if (culpritFile !== undefined) removeOldCulprits(statsFile, culpritFile);
+// Not yet tied to a deal while the first offer is up: then every old file is fair game.
+removeOldCulprits(statsFile, culpritFile ?? '');
 render();
 scheduleAuto();
 rateOfferIfNeeded();

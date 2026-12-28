@@ -114,8 +114,14 @@ keeps its own id: after going back it counts again from its next card moved,
 and a win then is recorded as well. A culprit proven lost is refused as a move;
 one only suspected is warned about once.
 
-**A deal is rated once.** The background rates the newest game without a
-level, won or lost. When another game of the same deal (seed, draw mode and
+**A deal is rated once.** A random new deal is offered first (the `deal`
+dialog, `offerDeal`), and the runner rates it while the offer is up
+(`rateOfferIfNeeded`); the player may take it before the level comes. The
+level found goes into `App.rated` and onto the record of the game played
+(`applyDealLevel`), so that deal is not rated again. The first deal of a run
+is offered too (`initial`): until it is taken nothing is saved or judged, and
+the board behind shows the deal offered. Otherwise the background rates the
+newest game without a level, won or lost. When another game of the same deal (seed, draw mode and
 redeal limit) already has one, that level is copied as a `level` line instead
 of searching again. Levels of wins stay local: the share payload carries
 levels for losses only, as before, and never hints. Hints count one per
@@ -151,6 +157,9 @@ action.
 - A full screen opened from a dialog (statistics, help, the deals) goes back
   to that dialog, on the same choice, when it is left: the results after a
   win, or the menu. Taking a deal from the list goes to the board.
+- The header bar turns amber (`Bg` `warning`) at `Win ?`, and when held cards
+  have several places of which one is known to lose; then the margins beside
+  the board turn amber too, so no particular place is marked.
 - Some dialogs come up on their own: a loss found, the share question, the seed
   question at start. These ignore Enter, Space and letters for 700 ms, so a key
   meant for the board is not taken as the answer. Dialogs the player opens
@@ -176,9 +185,13 @@ secret.
 | `POST /v1/games` | A batch: `{ v: 1, id, client, games: [...] }`, 100 to 1,000 games, each with its own `id` |
 | `GET /v1/summary` | Games, wins and installations so far |
 
-The server refuses a batch under 100 games (400). It also refuses a second
-batch from the same installation within a day (429). A game sent twice is
-stored once, keyed by installation and game id. Point the game at another
+The server refuses a batch under 100 different games (400): a game repeated in
+the batch counts once. It also refuses a second batch from the same
+installation within a day (429), and a batch with a game outside its limits
+(over 30 days on the clock, 100,000 moves or 99 redeals, or a day that is not
+a date). The game never sends such a game (`sendable` in `src/share.ts`), so
+one odd record cannot block every batch after it. A game sent twice is stored
+once, keyed by installation and game id. Point the game at another
 server with `SOLITERMINAL_SHARE_URL`.
 
 Deploy from scratch:

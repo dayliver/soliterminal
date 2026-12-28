@@ -27,9 +27,22 @@ export function shareUrl(env: NodeJS.ProcessEnv): string | undefined {
   return env.SOLITERMINAL_SHARE_URL || SHARE_URL;
 }
 
-/** Finished games not sent yet, oldest first: the next batch. */
+/**
+ * The server's limits on one game (server/src/validate.js). A game outside
+ * them, say one left open for a month, is never sent: one such game in a
+ * batch would have the whole batch refused, every time.
+ */
+const MAX_MS = 1000 * 60 * 60 * 24 * 30;
+const MAX_MOVES = 100_000;
+const MAX_LIMIT = 99;
+const MAX_REDEALS = 10_000;
+const within = (n: number | undefined, max: number) => n === undefined || n <= max;
+export const sendable = (g: GameRecord): boolean =>
+  within(g.ms, MAX_MS) && within(g.moves, MAX_MOVES) && within(g.limit ?? undefined, MAX_LIMIT) && within(g.redeals, MAX_REDEALS) && within(g.lostAt, MAX_MOVES);
+
+/** Finished games not sent yet and the server can take, oldest first: the next batch. */
 export function unsent(stats: Stats): GameRecord[] {
-  return stats.games.filter((g) => !g.sent).reverse();
+  return stats.games.filter((g) => !g.sent && sendable(g)).reverse();
 }
 
 /** Every game finished so far, sent or not. */

@@ -129,9 +129,16 @@ export interface App {
   readonly choice: number;
   /** When the dialog came up, so a key already on its way is not taken as the answer. */
   readonly dialogAt?: number;
-  /** The deal asked for with --seed while a game was kept: the `seed` dialog offers it. */
+  /**
+   * A random deal offered before it is played, with its seed and, once rated,
+   * its level: the `deal` dialog. `initial` is the first deal of a run, when
+   * no game is under way yet and the board behind shows the deal offered.
+   */
   readonly dealOffer?: DealOffer;
+  /** The deal asked for with --seed while a game was kept: the `seed` dialog offers it. */
   readonly seedOffer?: { readonly seed: number; readonly drawMode: DrawMode };
+  /** This deal's level, if it was rated before it was played: it goes on the record, so it is not rated twice. */
+  readonly rated?: Level;
   /**
    * Positions the moves that lost this deal before led to, and whether each
    * is proven lost: see {@link Culprit}. Kept for the deal, through restarts,
@@ -541,11 +548,11 @@ function quitSpec(app: App): DialogSpec {
   };
 }
 
-function dealSpec(app: App, offer: DealOffer): DialogSpec {
+function dealSpec(offer: DealOffer): DialogSpec {
   const playable = offer.verified || offer.preview === 'any';
   const level = offer.level === undefined ? 'Checking…' : ['Unrated', 'Easy', 'Medium', 'Hard'][offer.level];
-  const cancel = (a: App): App =>
-    offer.initial ? quitNow(a) : { ...a, dealOffer: undefined, dialog: offer.returnTo, choice: 0 };
+  // The first deal of a run has no game to go back to: esc leaves the question up, and Quit quits.
+  const back = (a: App): App => ({ ...a, dealOffer: undefined, dialog: offer.returnTo, choice: 0 });
   return {
     title: 'Choose a new deal',
     lines: [
@@ -556,12 +563,13 @@ function dealSpec(app: App, offer: DealOffer): DialogSpec {
     choices: [
       ...(playable ? [{
         label: 'Play this deal',
-        act: (a: App, now: number) => offer.level === undefined ? a : startDeal(a, offer.seed, offer.drawMode, offer.verified, 'New game.', now),
+        // No need to wait for the level: it is shown when it comes, and kept for the record either way.
+        act: (a: App, now: number) => startDeal(a, offer.seed, offer.drawMode, offer.verified, 'New game.', now, offer.level),
       }] : []),
       { label: 'Another deal', act: (a, _now, dealer) => offerDeal(a, dealer(offer.drawMode, offer.seed), offer.drawMode, offer.initial, offer.returnTo) },
-      { label: offer.initial ? 'Quit' : 'Cancel', act: cancel },
+      offer.initial ? { label: 'Quit', act: quitNow } : { label: 'Cancel', act: back },
     ],
-    cancel,
+    cancel: offer.initial ? (a) => a : back,
   };
 }
 
@@ -572,7 +580,7 @@ function specOf(app: App): DialogSpec | undefined {
     case 'quit':
       return quitSpec(app);
     case 'deal':
-      return app.dealOffer ? dealSpec(app, app.dealOffer) : undefined;
+      return app.dealOffer ? dealSpec(app.dealOffer) : undefined;
     case 'hint':
       return hintSpec();
     case 'menu':
@@ -613,7 +621,7 @@ export function viewOf(app: App, now: number): View {
     elapsedMs,
     paused: app.pausedAt !== undefined,
     record: statsFor(app.stats, app.game.drawMode),
-    lostBefore: pastGame(app.stats, app.game.seed, app.game.drawMode, 'lost')?.at,
+    lostBefore: pastGame(app.stats, app.game.seed, app.game.drawMode, 'lost', dealLimit(app))?.at,
     status: app.status,
     dialog: dialogView(app),
     // The confetti keeps falling behind the results until they are put away.
@@ -677,7 +685,7 @@ function winIfDone(app: App, now: number): App {
   const ms = playTime(app, now);
   let { stats, play, lastWin, outbox } = app;
   if (play !== 'won') {
-    const id = { id: app.gameId, seed: app.game.seed, at: app.gameAt ?? now, limit: dealLimit(app) };
+    const id = { id: app.gameId, seed: app.game.seed, at: app.gameAt ?? now, limit: dealLimit(app), level: app.rated };
     const r = recordWin(stats, app.game.drawMode, ms, app.game.moves, { ...id, redeals: redealsUsed([...app.history, app.game]), hints: app.hints });
     stats = r.stats;
     lastWin = r.record;
@@ -760,7 +768,7 @@ export function abandon(app: App, now = Date.now()): App {
 function gameEnd(app: App, now: number): GameEnd {
   // A loss proven while playing says which move lost it: the one after the last winnable position.
   const lostAt = app.status === 'lost' ? (app.lastWinnable ? app.lastWinnable.history.length + 1 : 0) : undefined;
-  return { id: app.gameId, seed: app.game.seed, ms: Math.round(playTime(app, now)), moves: app.game.moves, at: app.gameAt ?? now, limit: dealLimit(app), lostAt, hints: app.hints };
+  return { id: app.gameId, seed: app.game.seed, ms: Math.round(playTime(app, now)), moves: app.game.moves, at: app.gameAt ?? now, limit: dealLimit(app), level: app.rated, lostAt, hints: app.hints };
 }
 
 /** A new position: the solver's earlier answer no longer applies. */
@@ -1128,14 +1136,33 @@ function fresh(app: App, game: KlondikeState, verified: boolean, message: string
 }
 
 /** Another deal in place of this one, which goes on record as a loss if it was under way. `first` opens its greeting. */
-function startDeal(app: App, seed: number, drawMode: DrawMode, verified: boolean, first: string, now: number): App {
+function startDeal(app: App, seed: number, drawMode: DrawMode, verified: boolean, first: string, now: number, level?: Level): App {
   const left = abandon(app, now);
-  return { ...fresh(left, deal(seed, drawMode, app.redeals), verified, greeting(left, seed, drawMode, first)), nextDrawMode: drawMode };
+  const next = { ...fresh(left, deal(seed, drawMode, app.redeals), verified, greeting(left, seed, drawMode, first)), nextDrawMode: drawMode };
+  return level === undefined ? next : { ...next, rated: level };
 }
 
+/**
+ * Offers a deal before it is played. On the first deal of a run nothing is
+ * under way, so the board behind the dialog becomes the deal offered: what is
+ * on screen, and the seed named on quitting, is always the one offered.
+ */
 export function offerDeal(app: App, candidate: DealCandidate, drawMode: DrawMode, initial = false, returnTo?: DialogKind): App {
   const level = !candidate.verified && candidate.preview !== 'any' ? 0 : undefined;
-  return { ...app, dialog: 'deal', choice: 0, held: undefined, dealOffer: { ...candidate, drawMode, initial, returnTo, level } };
+  const behind = initial && (app.game.seed !== candidate.seed || app.game.drawMode !== drawMode) ? fresh(app, deal(candidate.seed, drawMode, app.redeals), candidate.verified, '') : app;
+  return { ...behind, dialog: 'deal', choice: 0, held: undefined, dealOffer: { ...candidate, drawMode, initial, returnTo, level } };
+}
+
+/**
+ * The level a deal was rated, when it comes: shown on the offer if it is
+ * still up, else kept with the deal if that is the one now played.
+ */
+export function applyDealLevel(app: App, seed: number, drawMode: DrawMode, level: Level): App {
+  const offer = app.dealOffer;
+  if (offer && offer.seed === seed && offer.drawMode === drawMode) return { ...app, dealOffer: { ...offer, level, verified: offer.verified || level > 0 } };
+  const first = app.history[0] ?? app.game;
+  if (app.rated === undefined && first.seed === seed && first.drawMode === drawMode && first.redealsLeft === app.redeals) return { ...app, rated: level };
+  return app;
 }
 
 function newGame(app: App, dealer: Dealer, now: number, drawMode = app.nextDrawMode): App {
@@ -1151,7 +1178,7 @@ function newGame(app: App, dealer: Dealer, now: number, drawMode = app.nextDrawM
 function restart(app: App, now: number): App {
   // The same deal goes through the same positions: what is known about them, and what lost it, still holds.
   const start = fresh(app, deal(app.game.seed, app.game.drawMode, app.redeals), app.verified, 'Same deal, from the start.');
-  const next = recall({ ...start, known: app.known, culprits: app.culprits, culpritOutbox: app.culpritOutbox }, now);
+  const next = recall({ ...start, known: app.known, culprits: app.culprits, culpritOutbox: app.culpritOutbox, rated: app.rated }, now);
   // A play under way, or already won, carries on as the same play: a won one is never counted again.
   if (app.play === 'fresh') return next;
   return { ...next, play: app.play, gameId: app.gameId, hints: app.hints, ...(app.gameAt === undefined ? {} : { gameAt: app.gameAt }) };
@@ -1168,7 +1195,11 @@ function askRestart(app: App): App {
 /** A deal proven winnable in one mode may not be in the other, so an untouched deal is replaced; else the next deal switches. */
 function switchDraw(app: App, dealer: Dealer, now: number): App {
   const nextDrawMode: DrawMode = app.nextDrawMode === 1 ? 3 : 1;
-  if (untouched(app) && app.finishedAt === undefined) return { ...newGame(app, dealer, now, nextDrawMode), message: `Draw ${nextDrawMode}.` };
+  if (untouched(app) && app.finishedAt === undefined) {
+    const next = newGame(app, dealer, now, nextDrawMode);
+    // An offer says the draw mode itself; cancelling it changes nothing.
+    return next.dialog === 'deal' ? next : { ...next, message: `Draw ${nextDrawMode}.` };
+  }
   return { ...app, nextDrawMode, message: `Draw ${nextDrawMode} from the next game.` };
 }
 
@@ -1302,7 +1333,7 @@ export function applyShared(app: App, ids: readonly string[], error?: string): A
 
 /** The opening line of a deal, saying when it was lost before if it was. */
 function greeting(app: App, seed: number, drawMode: DrawMode, first: string): string {
-  const lost = pastGame(app.stats, seed, drawMode, 'lost');
+  const lost = pastGame(app.stats, seed, drawMode, 'lost', app.redeals);
   return lost ? `${first} You lost this deal on ${formatWhen(lost.at)}. Revenge?` : `${first} Good luck!`;
 }
 
@@ -1355,7 +1386,7 @@ function handleDeals(app: App, screen: DealsScreen, key: string, now: number): A
       const closed = { ...app, deals: undefined, screenFrom: undefined };
       const current = pick.seed === app.game.seed && pick.drawMode === app.game.drawMode && app.finishedAt === undefined && app.game.moves > 0;
       if (current) return say(closed, 'That is the game you are playing.');
-      const won = pastGame(app.stats, pick.seed, pick.drawMode, 'won');
+      const won = pastGame(app.stats, pick.seed, pick.drawMode, 'won', app.redeals);
       if (won) return set({ note: `Seed ${pick.seed} was won on ${formatWhen(won.at)}: won deals are not played again.` });
       return playSeed(closed, pick.seed, pick.drawMode, now);
     }
