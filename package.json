@@ -27,7 +27,6 @@
   },
   "files": [
     "dist",
-    "!dist/preview.js",
     "README.md",
     "README.ko.md"
   ],
@@ -39,7 +38,7 @@
     "build:wasm": "cargo build --release --target wasm32-unknown-unknown --manifest-path solver/Cargo.toml && cp solver/target/wasm32-unknown-unknown/release/soliterminal_solver.wasm src/solver.wasm",
     "test": "node --test \"test/**/*.test.ts\"",
     "start": "node src/cli.ts",
-    "preview": "node src/preview.ts",
+    "preview": "node scripts/preview.ts",
     "peek": "node scripts/peek.ts",
     "typecheck": "tsc --noEmit",
     "check": "npm run typecheck && npm test",

@@ -2,7 +2,8 @@
 
 These notes are for whoever works on soliterminal next. The README covers what
 the game does for players. This file covers how the code is laid out, the
-decisions behind it, the share server, and what is still open.
+decisions behind it, the share server, where things stand and what is still
+open. `CHANGELOG.md` lists what each release changed.
 
 ## Commands
 
@@ -26,6 +27,7 @@ needs a Rust toolchain; `build` copies it into `dist/`.
 npm (`.github/workflows/publish.yml`), and it goes public once approved:
 
 ```sh
+# add the release to CHANGELOG.md first
 npm version 0.4.0 --no-git-tag-version   # package.json and package-lock.json
 git commit -am "Version 0.4.0" && git tag v0.4.0
 git push origin main v0.4.0
@@ -53,11 +55,12 @@ publish` only. Publishing with tokens that bypass 2FA is turned off.
 | `src/cli.ts` | The runner. It owns the terminal, timers, files and solver workers, and feeds their results into the state machine. |
 | `src/solver-client.ts`, `src/solver-worker.ts` | Solver lanes on `worker_threads`. Each lane takes one job at a time. A newer job cancels an older one, and a lane whose worker crashes or runs out of memory (1 GB cap) is replaced, its job answered as undecided. |
 | `solver/`, `src/solver.wasm`, `src/solver-wasm.ts` | The solver's search in Rust, the WebAssembly built from it, and the loader that hands it to `core/solver.ts` as its engine. |
-| `src/stats.ts`, `src/stats-file.ts` | Statistics as an event log, and the files they live in. |
+| `src/stats.ts`, `src/stats-file.ts` | Statistics as an event log, grouped into plays per deal (`dealPlays`), and the files in the state folder: the log, `share.json` and `settings.json`. |
 | `src/culprit-file.ts` | The moves that lost the deal being played, shared between windows. |
 | `src/saved-game.ts` | The game in progress: the deal plus the steps between positions, replayed on load. |
 | `src/share.ts`, `server/` | Sharing results, and the Cloudflare Worker that receives them. |
-| `scripts/` | `peek.ts` and `solver-stats.ts`, developer tools only. |
+| `scripts/` | `preview.ts`, `peek.ts` and `solver-stats.ts`, developer tools only; none is in the package. |
+| `docs/` | The recorded game in the README, and `proverbs.json`, which nothing uses yet (see Open items). |
 
 ## Decisions worth knowing
 
@@ -218,6 +221,63 @@ npx wrangler d1 execute soliterminal --remote --command \
 npx wrangler d1 export soliterminal --remote --output=games.sql
 ```
 
+## Where things stand (2026-12-29)
+
+Version 0.3.9 is on npm. The game is complete for one player: every deal is
+winnable, the header says at once when that stops being true, a lost deal can
+be taken back and won as a comeback, and the statistics count deals, not tries.
+The share server runs on Cloudflare, with about 400 games
+at the last look. `npm run check` passes 307 tests.
+
+The parts and how settled they are:
+
+| Part | State |
+|---|---|
+| Rules and solver (`src/core/`, `solver/`) | Settled. About 5% of fresh deals stay unclear after the live and deep judges (Open items). Losing moves are proven quickly: on solver winning lines, about 11 ms per position judged, and about 13% of positions have at least one losing move. |
+| State machine (`src/app.ts`) | Works and is well tested, but large (see the structure review). |
+| Drawing (`src/ui/`) | Settled. Animation, dimming, themes, ASCII and compact modes. |
+| Files (`*-file.ts`, `saved-game.ts`) | Settled. Append-only log, safe with several windows open. |
+| Sharing (`share.ts`, `server/`) | Works. The data is not used for anything yet; the queries under Share server read it. |
+
+## Structure review (2026-12-29)
+
+A look at the whole codebase for efficiency, layering and names, after 0.3.9.
+
+**Layering holds.** `src/core/` imports nothing outside itself. `src/ui/`
+draws a `View` and does no I/O. All I/O, timers and workers are in `cli.ts`
+and the `*-file.ts` modules. `app.ts` imports from `ui/` only the `View`
+contract it fills, the key map and two formatting helpers, which is
+acceptable for a view model.
+
+**Efficiency holds.** Nothing heavy runs per frame. `statsFor` over the real
+log of 490 records takes 0.22 ms. `atRisk` works out the next positions once
+per position (a `WeakMap`). Solver work is on worker lanes, each cancelling
+the job it replaces. The one known waste is the step search on each save
+(Open items).
+
+**Names mostly hold.** `*-file.ts` means "reads and writes a file". Two
+exceptions: `stats-file.ts` also holds the share and settings files, and
+`core/solver.ts` (the search) sits beside `solver-client.ts`,
+`solver-worker.ts` and `solver-wasm.ts` (running it) in another folder.
+
+Changed in the review: `preview.ts` moved from `src/` to `scripts/`, since it
+is a developer tool, not part of the game; the package no longer has to leave
+it out.
+
+Proposed and not done, because it moves most of the code:
+
+- **Split `app.ts` (1,660 lines).** It holds six things: the `App` type and
+  its creation; dialogs (`menuSpec` … `dealSpec`, `handleDialog`); what the
+  solver knows (`applyVerdict`, `applyAhead`, culprits, `atRisk`, the
+  warnings); moving cards (`pick`, `drop`, `commit`, hints); the cursor; and
+  deals (`offerDeal`, `startDeal`, `restart`, the deals screen). A folder
+  `src/app/` with one module each, and `index.ts` exporting what `cli.ts` uses,
+  would leave each part under 400 lines. `test/app.test.ts` (1,650 lines)
+  would split the same way.
+- **Group the root of `src/`** at the same time: `src/files/` for the state
+  folder (`stats-file.ts` split into stats, share and settings),
+  and `src/solver/` for the client, worker and WebAssembly loader.
+
 ## Code review before release (2026-11-26)
 
 A review for minimal, efficient code removed duplication, dead code and stale
@@ -264,4 +324,8 @@ The review checked its changes in four ways:
 | Worker crash handling | It has been checked only by scratch scripts. There is no automated test. |
 | Ctrl+Q in VS Code / Cursor | Not checked whether the editor takes the key first. If it does, say in the README to use Ctrl+C there. |
 | Saving by working out steps | Each save finds the step between every pair of positions (`stepBetween`). Recording the step as each move is made would remove that, but changes the shape of `App`. |
+| Proverbs instead of seeds | Discussed in December: each seed picks three proverbs with its own random numbers, shown in English with Korean beside it, and others can add languages. `docs/proverbs.json` has 39 proverbs in 23 languages. Nothing reads it yet. |
+| Loss dialog title | "You lost this attempt" was suggested, since a lost deal can still be won as a comeback. Not done. |
+| Plays in shared data | Records carry `play` since 0.3.9, but the share payload does not send it, so the server cannot tell a comeback from a fresh win. |
+| Structure | Splitting `app.ts` and grouping `src/` (see the structure review). |
 | Kept on purpose | `input.ts` passes F1-F12 through, and a test checks it. Several exports exist only for tests (`parseCard`, `reachablePositions`, `COLUMN_PITCH`, `BOARD_WIDTH`). Reading `stats.json` and version 1 save files stays for players upgrading. |

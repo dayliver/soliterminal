@@ -2,14 +2,14 @@
  * Prints one static frame of a freshly dealt game and exits: a look at the
  * drawing without a terminal to play in.
  *
- *   node src/preview.ts [--seed N] [--draw 1|3] [--compact] [--ascii] [--width N] [--select]
+ *   node scripts/preview.ts [--seed N] [--draw 1|3] [--compact] [--ascii] [--width N] [--select]
  */
 import { parseArgs } from 'node:util';
-import { randomSeed } from './core/deck.ts';
-import { deal, draw, pile } from './core/klondike.ts';
-import { paint } from './ui/ansi.ts';
-import { renderKlondike } from './ui/layout.ts';
-import { pickTheme } from './ui/theme.ts';
+import { randomSeed } from '../src/core/deck.ts';
+import { deal, draw, pile } from '../src/core/klondike.ts';
+import { paint } from '../src/ui/ansi.ts';
+import { renderKlondike } from '../src/ui/layout.ts';
+import { pickTheme } from '../src/ui/theme.ts';
 
 const { values } = parseArgs({
   options: {
