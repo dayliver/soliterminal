@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CEREMONY_MS, applyShared, createApp, handleKey, stampDialog, tick, viewOf } from '../src/app.ts';
+import { CEREMONY_MS, applyShared, createApp, handleKey, stampDialog, tick, viewOf } from '../src/app/index.ts';
 import { board } from './helpers.ts';
 import { deal } from '../src/core/klondike.ts';
 import { EMPTY_STATS, type GameRecord, type Stats } from '../src/stats.ts';

@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { Culprit } from './app.ts';
+import type { Culprit } from './app/index.ts';
 import type { DrawMode } from './core/klondike.ts';
 
 /**

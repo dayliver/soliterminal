@@ -50,7 +50,7 @@ publish` only. Publishing with tokens that bypass 2FA is turned off.
 | Path | What it holds |
 |---|---|
 | `src/core/` | The rules: cards, the seeded deck, Klondike moves (`klondike.ts`), and the solver (`solver.ts`). Pure, no I/O. |
-| `src/app.ts` | The whole app as a pure state machine: `handleKey`, `tick` and `applyVerdict` take an `App` and return the next one, and `viewOf` turns it into a `View`. Time and new deals are passed in, so tests run without timers. |
+| `src/app/` | The whole app as a pure state machine: `handleKey`, `tick` and `applyVerdict` take an `App` and return the next one, and `viewOf` turns it into a `View`. Time and new deals are passed in, so tests run without timers. Everything outside imports `index.ts`. Inside, the modules depend one way: `state` (the `App`, creating and resuming, the clock) ← `verdicts` (what the solver says, culprits, warnings, losing) ← `moves` (cards, hints, winning) ← `cursor`, `deals` (new deals, restart, the deals screen) ← `dialogs` ← `view`, `keys`. `test/app/` is split the same way. |
 | `src/ui/` | Key input, the key map, the layout that draws a `View` into a screen buffer, and the diff that writes only changed cells to the terminal. |
 | `src/cli.ts` | The runner. It owns the terminal, timers, files and solver workers, and feeds their results into the state machine. |
 | `src/solver-client.ts`, `src/solver-worker.ts` | Solver lanes on `worker_threads`. Each lane takes one job at a time. A newer job cancels an older one, and a lane whose worker crashes or runs out of memory (1 GB cap) is replaced, its job answered as undecided. |
@@ -234,7 +234,7 @@ The parts and how settled they are:
 | Part | State |
 |---|---|
 | Rules and solver (`src/core/`, `solver/`) | Settled. About 5% of fresh deals stay unclear after the live and deep judges (Open items). Losing moves are proven quickly: on solver winning lines, about 11 ms per position judged, and about 13% of positions have at least one losing move. |
-| State machine (`src/app.ts`) | Works and is well tested, but large (see the structure review). |
+| State machine (`src/app/`) | Settled. Split into modules by job after the structure review. |
 | Drawing (`src/ui/`) | Settled. Animation, dimming, themes, ASCII and compact modes. |
 | Files (`*-file.ts`, `saved-game.ts`) | Settled. Append-only log, safe with several windows open. |
 | Sharing (`share.ts`, `server/`) | Works. The data is not used for anything yet; the queries under Share server read it. |
@@ -245,7 +245,7 @@ A look at the whole codebase for efficiency, layering and names, after 0.3.9.
 
 **Layering holds.** `src/core/` imports nothing outside itself. `src/ui/`
 draws a `View` and does no I/O. All I/O, timers and workers are in `cli.ts`
-and the `*-file.ts` modules. `app.ts` imports from `ui/` only the `View`
+and the `*-file.ts` modules. `src/app/` imports from `ui/` only the `View`
 contract it fills, the key map and two formatting helpers, which is
 acceptable for a view model.
 
@@ -260,23 +260,24 @@ exceptions: `stats-file.ts` also holds the share and settings files, and
 `core/solver.ts` (the search) sits beside `solver-client.ts`,
 `solver-worker.ts` and `solver-wasm.ts` (running it) in another folder.
 
-Changed in the review: `preview.ts` moved from `src/` to `scripts/`, since it
-is a developer tool, not part of the game; the package no longer has to leave
-it out.
+Changed after the review:
 
-Proposed and not done, because it moves most of the code:
+- `preview.ts` moved from `src/` to `scripts/`, since it is a developer tool,
+  not part of the game; the package no longer has to leave it out.
+- `app.ts` (1,660 lines, six jobs in one file) became `src/app/`, nine
+  modules of 30 to 410 lines (see Layout). Every declaration moved unchanged,
+  in its old order. The imports between them were worked out with the type
+  checker, and a few small helpers (`close`, `onScreen`, `leaveScreen`,
+  `sameSpot`, `afterWin`, `place`, the light and animation switches) were placed so
+  that no module imports one that imports it back. `test/app.test.ts` became
+  `test/app/`, six files by the same jobs plus their shared `play.ts`. The 307
+  tests, the built package in a pseudo-terminal, `preview` and `peek` all ran
+  as before.
 
-- **Split `app.ts` (1,660 lines).** It holds six things: the `App` type and
-  its creation; dialogs (`menuSpec` … `dealSpec`, `handleDialog`); what the
-  solver knows (`applyVerdict`, `applyAhead`, culprits, `atRisk`, the
-  warnings); moving cards (`pick`, `drop`, `commit`, hints); the cursor; and
-  deals (`offerDeal`, `startDeal`, `restart`, the deals screen). A folder
-  `src/app/` with one module each, and `index.ts` exporting what `cli.ts` uses,
-  would leave each part under 400 lines. `test/app.test.ts` (1,650 lines)
-  would split the same way.
-- **Group the root of `src/`** at the same time: `src/files/` for the state
-  folder (`stats-file.ts` split into stats, share and settings),
-  and `src/solver/` for the client, worker and WebAssembly loader.
+Proposed and not done: **grouping the root of `src/`**, with `src/files/`
+for the state folder (`stats-file.ts` split into stats, share and settings)
+and `src/solver/` for the client, worker and WebAssembly loader. It is
+cosmetic, with nine files there, and can wait for a reason to touch them.
 
 ## Code review before release (2026-11-26)
 
@@ -327,5 +328,5 @@ The review checked its changes in four ways:
 | Proverbs instead of seeds | Discussed in December: each seed picks three proverbs with its own random numbers, shown in English with Korean beside it, and others can add languages. `docs/proverbs.json` has 39 proverbs in 23 languages. Nothing reads it yet. |
 | Loss dialog title | "You lost this attempt" was suggested, since a lost deal can still be won as a comeback. Not done. |
 | Plays in shared data | Records carry `play` since 0.3.9, but the share payload does not send it, so the server cannot tell a comeback from a fresh win. |
-| Structure | Splitting `app.ts` and grouping `src/` (see the structure review). |
+| Structure | Grouping the root of `src/` (see the structure review). |
 | Kept on purpose | `input.ts` passes F1-F12 through, and a test checks it. Several exports exist only for tests (`parseCard`, `reachablePositions`, `COLUMN_PITCH`, `BOARD_WIDTH`). Reading `stats.json` and version 1 save files stays for players upgrading. |

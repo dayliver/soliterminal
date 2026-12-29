@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { appendFileSync, existsSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createApp, withCulprits } from '../src/app.ts';
+import { createApp, withCulprits } from '../src/app/index.ts';
 import {
   CULPRIT_MAX_AGE_MS,
   appendCulprits,

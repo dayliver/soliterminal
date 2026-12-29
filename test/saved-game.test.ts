@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type App, createApp, handleKey, playTime, resumeApp, viewOf } from '../src/app.ts';
+import { type App, createApp, handleKey, playTime, resumeApp, viewOf } from '../src/app/index.ts';
 import { deal, positionKey } from '../src/core/klondike.ts';
 import {
   loadSavedGame,

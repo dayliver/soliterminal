@@ -533,7 +533,7 @@ describe('diff against a virtual terminal', () => {
   }
 
   test('partial redraws always leave the screen matching the latest frame', async () => {
-    const { createApp, handleKey, viewOf } = await import('../src/app.ts');
+    const { createApp, handleKey, viewOf } = await import('../src/app/index.ts');
     const keys = ['q', 'w', 'a', 's', 'd', 'f', 'g', 'h', 'j', 'i', 'r', 'left', 'right', 'up', 'down', 'space', 'escape', 'tab', 'z', 'enter'];
     const rng = mulberry32(2024);
     for (let seed = 1; seed <= 6; seed++) {

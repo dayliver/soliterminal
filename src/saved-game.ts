@@ -12,7 +12,7 @@
  */
 import { readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { type App, playTime } from './app.ts';
+import { type App, playTime } from './app/index.ts';
 import { GAME_ID, newGameId } from './stats.ts';
 import { writeWhole } from './stats-file.ts';
 import { type DrawMode, type KlondikeState, type PileId, type Step, FOUNDATIONS, TABLEAU_COLUMNS, deal, draw, move, steps } from './core/klondike.ts';

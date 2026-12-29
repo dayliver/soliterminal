@@ -28,7 +28,7 @@ import {
   tick,
   viewOf,
   withCulprits,
-} from './app.ts';
+} from './app/index.ts';
 import { appendCulprits, culpritPath, readCulpritsIfChanged, removeCulprits, removeOldCulprits } from './culprit-file.ts';
 import { randomSeed } from './core/deck.ts';
 import { DEFAULT_REDEALS, type DrawMode, type KlondikeState, deal, positionKey, successors } from './core/klondike.ts';

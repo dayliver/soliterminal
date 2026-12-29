@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { type KlondikeState, deal, draw, move, pile } from '../src/core/klondike.ts';
-import { createApp, handleKey } from '../src/app.ts';
+import { createApp, handleKey } from '../src/app/index.ts';
 import { flightBetween } from '../src/ui/flight.ts';
 import { renderKlondike } from '../src/ui/layout.ts';
 import { board, labels } from './helpers.ts';

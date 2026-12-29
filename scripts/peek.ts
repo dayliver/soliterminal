@@ -5,7 +5,7 @@
  *   node scripts/peek.ts [--ascii] [--no-judge]
  */
 import { parseArgs } from 'node:util';
-import { createApp, viewOf } from '../src/app.ts';
+import { createApp, viewOf } from '../src/app/index.ts';
 import { judge } from '../src/core/solver.ts';
 import { installWasmEngine } from '../src/solver-wasm.ts';
 
