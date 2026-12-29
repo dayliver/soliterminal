@@ -246,15 +246,15 @@ describe('layout', () => {
   });
 
   test('the record for this draw mode sits in the divider line', () => {
-    const record = { played: 20, won: 12, streak: 3, bestStreak: 5, bestMs: 190_000 };
+    const record = { played: 20, won: 12, flawless: 9, streak: 3, bestStreak: 5, bestMs: 190_000 };
     const line = (width: number) => {
       const lines = renderKlondike(deal(1), { ...view, record }, { width }).toText().split('\n');
       return lines.at(-3)!;
     };
-    const full = '── Draw 1  won 12/20 (60%)  streak 3  longest 5  best 03:10 ';
+    const full = '── Draw 1  won 12/20 (60%)  flawless 45%  streak 3  longest 5  best 03:10 ';
     assert.equal(line(80), full + '─'.repeat(80 - full.length));
     // At the minimum width the best time drops off rather than spill over.
-    const short = '── Draw 1  won 12/20 (60%)  streak 3  longest 5 ';
+    const short = '── Draw 1  won 12/20 (60%)  flawless 45%  streak 3 ';
     assert.equal(line(MIN_WIDTH), short + '─'.repeat(MIN_WIDTH - short.length));
     assert.match(renderKlondike(deal(1), view).toText().split('\n').at(-3)!, /^─+$/); // no record, plain divider
   });

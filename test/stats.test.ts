@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { EMPTY_STATS, type GameRecord, type Stats, dealLevel, eventLine, foldLog, lostBefore, parseLegacyStats, pastGame, recordLoss, recordWin, statsFor, unrated, winRate, withLevel } from '../src/stats.ts';
+import { EMPTY_STATS, type GameRecord, type Stats, dealLevel, dealPlays, flawlessRate, eventLine, foldLog, lostBefore, parseLegacyStats, pastGame, recordLoss, recordWin, statsFor, unrated, winRate, withLevel } from '../src/stats.ts';
 import { appendStats, loadSettings, loadStats, saveSettings, saveShare, sharePath, statsPath } from '../src/stats-file.ts';
 
 const gid = (seed: number) => seed.toString(16).padStart(8, '0');
@@ -16,7 +16,7 @@ describe('stats', () => {
     s = recordWin(s, 1, 80_000, 130, won(2)).stats;
     s = recordLoss(s, 1, lost(3)).stats;
     const m = statsFor(s, 1);
-    assert.deepEqual(m, { played: 3, won: 2, streak: 0, bestStreak: 2, bestMs: 80_000, fewestMoves: 120 });
+    assert.deepEqual(m, { played: 3, won: 2, flawless: 2, streak: 0, bestStreak: 2, bestMs: 80_000, fewestMoves: 120 });
     assert.equal(winRate(m), 67);
     assert.deepEqual(statsFor(s, 3), statsFor(EMPTY_STATS, 3));
     s = recordWin(s, 1, 1, 1, won(4)).stats;
@@ -52,6 +52,35 @@ describe('stats', () => {
     assert.equal(pastGame(s, 5, 1, 'lost', Infinity), undefined); // and so is another redeal limit
     assert.equal(pastGame(s, 6, 1, 'lost', Infinity)?.seed, 6);
     assert.equal(pastGame({ games: [{ ...s.games[1]!, limit: undefined }] }, 5, 1, 'lost', 0)?.seed, 5); // a record from before limits
+  });
+});
+
+describe('deals, not tries', () => {
+  const rec = (id: string, seed: number, result: 'won' | 'lost', extra: Partial<GameRecord> = {}): GameRecord => ({ id, seed, drawMode: 1, result, ms: 1, moves: 1, at: 1, limit: 3, ...extra });
+  /** Newest first, as the log folds them. */
+  const s = (...oldestFirst: GameRecord[]): Stats => ({ games: [...oldestFirst].reverse() });
+
+  test('losses on the way to a win make one deal, a comeback, and keep the streak', () => {
+    const m = statsFor(s(rec('a0000001', 1, 'won', { play: 'a0000001' }), rec('b0000001', 2, 'lost', { play: 'b0000000', lostAt: 3 }), rec('b0000002', 2, 'lost', { play: 'b0000000', lostAt: 5 }), rec('b0000000', 2, 'won', { play: 'b0000000' })), 1);
+    assert.deepEqual([m.played, m.won, m.flawless, m.streak, m.bestStreak], [2, 2, 1, 2, 2]);
+    assert.equal(flawlessRate(m), 50);
+  });
+
+  test('a deal lost and not won since counts as not won, and ends the streak', () => {
+    const m = statsFor(s(rec('a0000001', 1, 'won', { play: 'a0000001' }), rec('b0000001', 2, 'lost', { play: 'b0000000', lostAt: 3 })), 1);
+    assert.deepEqual([m.played, m.won, m.streak, m.bestStreak], [2, 1, 0, 1]);
+  });
+
+  test('records from before plays were kept: tries that follow on at the same deal are one deal', () => {
+    const plays = dealPlays(s(rec('00000001', 5, 'lost', { lostAt: 2 }), rec('00000002', 5, 'lost', { lostAt: 4 }), rec('00000003', 5, 'won'), rec('00000004', 5, 'lost', { lostAt: 1 }), rec('00000005', 6, 'lost'), rec('00000006', 7, 'won', { limit: null })).games);
+    assert.deepEqual(plays.map((p) => [p.records.length, p.win?.id, p.losses]), [[3, '00000003', 2], [1, undefined, 1], [1, undefined, 1], [1, '00000006', 0]]);
+    // A new play of a deal does not join an old one.
+    assert.equal(dealPlays(s(rec('00000001', 5, 'lost'), rec('c0000000', 5, 'won', { play: 'c0000000' })).games).length, 2);
+  });
+
+  test('the play of a record is read back from the log', () => {
+    const line = eventLine({ game: rec('b0000001', 2, 'lost', { play: 'b0000000' }) });
+    assert.equal(foldLog(line + eventLine({ game: rec('b0000002', 2, 'lost', { play: 'not hex' }) })).games.map((g) => g.play).join(','), ',b0000000');
   });
 });
 

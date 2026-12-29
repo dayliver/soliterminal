@@ -32,6 +32,13 @@ export interface GameRecord {
   readonly level?: Level;
   /** Hints shown along the way, one per position asked about. Absent: none, or a record from before they were kept. */
   readonly hints?: number;
+  /**
+   * The play of the deal this record belongs to: every try at a deal, from
+   * its first card moved through losses, going back and restarts, to the win
+   * or giving up, has the same one. Absent on records from before plays were
+   * kept: those are matched by deal and order instead.
+   */
+  readonly play?: string;
   /** Sent for research already. */
   readonly sent?: true;
 }
@@ -63,12 +70,18 @@ export interface ShareState {
  */
 export type StatEvent = { readonly game: GameRecord } | { readonly level: { readonly id: string; readonly level: Level } } | { readonly sent: readonly string[] };
 
-/** The record for one draw mode, worked out from the games. */
+/**
+ * The record for one draw mode, worked out per deal played: each play of a
+ * deal counts once, however many times it was lost on the way. It was won
+ * flawless (never lost), won after a loss (a comeback), or not won.
+ */
 export interface ModeStats {
-  /** Games finished, won or given up. */
+  /** Deals played: won, or lost and not won since. */
   readonly played: number;
   readonly won: number;
-  /** Wins in a row, up to now. */
+  /** Won without ever being lost. The rest of the wins are comebacks. */
+  readonly flawless: number;
+  /** Deals won in a row, up to now. A deal not won breaks the run. */
   readonly streak: number;
   readonly bestStreak: number;
   readonly bestMs?: number;
@@ -98,11 +111,14 @@ export interface GameId {
   readonly limit?: number;
   /** The deal's level, when it was rated before the game ended (the new-deal dialog rates it): it need not be rated again. */
   readonly level?: Level;
+  /** See {@link GameRecord.play}. */
+  readonly play?: string;
 }
 
-const limitOf = (game: GameId): { limit?: number | null; level?: Level } => ({
+const limitOf = (game: GameId): { limit?: number | null; level?: Level; play?: string } => ({
   ...(game.limit === undefined ? {} : { limit: Number.isFinite(game.limit) ? game.limit : null }),
   ...(game.level === undefined ? {} : { level: game.level }),
+  ...(game.play === undefined ? {} : { play: game.play }),
 });
 
 /** How a game ended. */
@@ -117,28 +133,64 @@ export interface GameEnd extends GameId {
 
 const hintsOf = (n: number | undefined): { hints?: number } => (n ? { hints: n } : {});
 
+/** One play of a deal: its records, oldest first, and the win if there is one. */
+export interface DealPlay {
+  readonly records: readonly GameRecord[];
+  readonly win?: GameRecord;
+  /** Proven losses and giving up along the way. */
+  readonly losses: number;
+}
+
+/**
+ * The games grouped into plays of a deal, oldest first. Records carry their
+ * play; older ones without it join the play just before them when it is the
+ * same deal and not won yet, as a retry then always followed straight on.
+ */
+export function dealPlays(games: readonly GameRecord[]): DealPlay[] {
+  type Open = { records: GameRecord[]; win?: GameRecord; legacy: boolean };
+  const plays: Open[] = [];
+  const byKey = new Map<string, Open>();
+  for (const g of [...games].reverse()) {
+    const key = g.play ?? g.id;
+    const last = plays.at(-1);
+    let p = byKey.get(key);
+    if (!p && g.play === undefined && last && last.legacy && !last.win && sameDeal(last.records[0]!, g)) p = last;
+    if (!p) {
+      p = { records: [], legacy: g.play === undefined };
+      plays.push(p);
+    }
+    byKey.set(key, p);
+    p.records.push(g);
+    if (g.result === 'won') p.win ??= g;
+  }
+  return plays.map((p) => ({ records: p.records, ...(p.win ? { win: p.win } : {}), losses: p.records.filter((r) => r.result === 'lost').length }));
+}
+
 export function statsFor(stats: Stats, drawMode: DrawMode): ModeStats {
   // Oldest first, so runs of wins can be counted as they happened.
-  const games = stats.games.filter((g) => g.drawMode === drawMode).reverse();
+  const plays = dealPlays(stats.games.filter((g) => g.drawMode === drawMode));
   let won = 0;
+  let flawless = 0;
   let run = 0;
   let bestStreak = 0;
   let bestMs: number | undefined;
   let fewestMoves: number | undefined;
-  for (const g of games) {
-    if (g.result === 'won') {
+  for (const { win, losses } of plays) {
+    if (win) {
       won++;
+      if (losses === 0) flawless++;
       run++;
       bestStreak = Math.max(bestStreak, run);
-      if (bestMs === undefined || g.ms < bestMs) bestMs = g.ms;
-      if (fewestMoves === undefined || g.moves < fewestMoves) fewestMoves = g.moves;
+      if (bestMs === undefined || win.ms < bestMs) bestMs = win.ms;
+      if (fewestMoves === undefined || win.moves < fewestMoves) fewestMoves = win.moves;
     } else {
       run = 0;
     }
   }
   return {
-    played: games.length,
+    played: plays.length,
     won,
+    flawless,
     streak: run,
     bestStreak,
     ...(bestMs === undefined ? {} : { bestMs }),
@@ -243,6 +295,11 @@ export function winRate(m: ModeStats): number {
   return m.played === 0 ? 0 : Math.round((m.won / m.played) * 100);
 }
 
+/** Deals won flawless, out of all deals played. */
+export function flawlessRate(m: ModeStats): number {
+  return m.played === 0 ? 0 : Math.round((m.flawless / m.played) * 100);
+}
+
 // ---------------------------------------------------------------------------
 // The log on disk
 
@@ -265,7 +322,8 @@ export function parseGame(x: unknown, id?: string): GameRecord | undefined {
   const level = isLevel(g.level) ? { level: g.level } : {};
   const hints = typeof g.hints === 'number' && count(g.hints) > 0 ? { hints: count(g.hints) } : {};
   const sent = g.sent === true ? { sent: true as const } : {};
-  return { id: gid, seed: g.seed as number, drawMode: g.drawMode, result: g.result, ms: count(g.ms), moves: count(g.moves), at: count(g.at), ...redeals, ...limit, ...lostAt, ...level, ...hints, ...sent };
+  const play = typeof g.play === 'string' && GAME_ID.test(g.play) ? { play: g.play } : {};
+  return { ...play, id: gid, seed: g.seed as number, drawMode: g.drawMode, result: g.result, ms: count(g.ms), moves: count(g.moves), at: count(g.at), ...redeals, ...limit, ...lostAt, ...level, ...hints, ...sent };
 }
 
 /** The line written for an event. */

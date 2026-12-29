@@ -27,7 +27,7 @@ dependencies, and your game waits for you whenever you have to go.
             6♥    2♠
 
  › Holding column 4. Where does it go?
-── Draw 1  won 29/42 (69%)  streak 3  longest 7  best 02:52 ──
+── Draw 1  won 29/42 (69%)  flawless 52%  streak 3  longest 7 ──
  q draw  w waste  a-j columns  i to foundation  z undo
  arrows select  space pick/drop  tab card size  esc menu
 ```
@@ -187,9 +187,10 @@ The header always says where you stand:
 | `Win ?` | Not settled yet; a longer look carries on in the background |
 | `Win 0%` | It can no longer be won |
 
-At `Win ?`, and while the cards in your hand have several places to go of which
-one is known to lose, the header bar turns amber. In the second case the margins
-beside the board turn amber too, without marking which place loses.
+The header bar turns amber at `Win ?`, and the moment any move from where you
+stand is known to lose the game: a draw, a card home, any move. It does not say
+which one. While the cards in your hand have several places to go of which one
+loses, the margins beside the board turn amber too.
 
 At `Win 0%` the board shakes, the loss goes on record straight away, and you
 can return to the last proven winnable position (`z`), if one is known. You can
@@ -253,14 +254,24 @@ both windows still counts once.
 ### Statistics
 
 Every game is kept with its seed, and the statistics are worked out from those
-games, separately for Draw 1 and Draw 3: games played, won, win rate, current
-and longest streak, best time and fewest moves. Each game also keeps how many
-hints it took.
+games, separately for Draw 1 and Draw 3. They count deals, not tries: a deal
+counts once however often it was lost on the way, and ends up one of three ways.
 
-A game goes on record when it ends: won, proven lost (a loss, which ends your
-streak), or given up for another deal (also a loss). Going back after a proven
-loss carries on as a new try: given up, it is a loss of its own, and won, a win. Drawing from the stock alone does not make it a game.
-Starting a deal over carries on the same game, and quitting only pauses it.
+| Result | Meaning |
+|---|---|
+| Flawless | Won without ever reaching `Win 0%`. Undo and hints are fine |
+| Comeback | Won after one loss or more |
+| Not won | Lost, or given up for another deal, and not won since |
+
+The statistics show deals played, won, win rate, flawless wins and comebacks,
+current and longest streak, best time and fewest moves. Only a deal not won ends
+a streak. Each game also keeps how many hints it took.
+
+Each try is still written down as it happens: a proven loss the moment it is
+proven, a win or giving up when it comes. A deal lost counts as not won until
+you win it. Going back, or starting the deal over, carries on the same deal and
+its clock. Drawing from the stock alone does not make it a game, and quitting
+only pauses it.
 Several windows can play at once: each finished game is added to the record as
 a line of its own, so none overwrites another.
 

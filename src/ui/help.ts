@@ -1,6 +1,6 @@
 import { ScreenBuffer } from './screen.ts';
 import type { DrawMode } from '../core/klondike.ts';
-import { type GameRecord, type ModeStats, type Stats, lostBefore, statsFor, winRate } from '../stats.ts';
+import { type GameRecord, type ModeStats, type Stats, flawlessRate, lostBefore, statsFor, winRate } from '../stats.ts';
 
 const HELP: [string, string][] = [
   ['', 'Press where cards come from, then where they go.'],
@@ -63,9 +63,11 @@ export function renderStats(width: number, height: number, stats: Stats, ascii =
   const buf = new ScreenBuffer(width, height);
   buf.put(1, 0, `soliterminal ${ascii ? '-' : '·'} Statistics`, { fg: 'header' });
   const rows: [string, (m: ModeStats) => string][] = [
-    ['Played', (m) => String(m.played)],
+    ['Deals played', (m) => String(m.played)],
     ['Won', (m) => String(m.won)],
     ['Win rate', (m) => `${winRate(m)}%`],
+    ['Flawless', (m) => `${m.flawless} (${flawlessRate(m)}%)`],
+    ['Comebacks', (m) => String(m.won - m.flawless)],
     ['Streak', (m) => String(m.streak)],
     ['Longest streak', (m) => String(m.bestStreak)],
     ['Best time', (m) => (m.bestMs === undefined ? '-' : formatTime(m.bestMs))],
@@ -80,8 +82,8 @@ export function renderStats(width: number, height: number, stats: Stats, ascii =
     buf.put(col[0]!, y, value(statsFor(stats, 1)), { fg: 'text', bold: true });
     buf.put(col[1]!, y, value(statsFor(stats, 3)), { fg: 'text', bold: true });
   });
-  buf.put(3, 5 + rows.length, 'A game counts once it is won or given up; one kept for later waits.', { fg: 'dim' });
-  buf.put(3, 6 + rows.length, 'A new deal before this one is done is a loss: it ends the streak.', { fg: 'dim' });
+  buf.put(3, 5 + rows.length, 'A deal counts once, however often it was lost on the way.', { fg: 'dim' });
+  buf.put(3, 6 + rows.length, 'Flawless: never lost. Comeback: won after a loss. Not won: ends the streak.', { fg: 'dim' });
   buf.put(1, Math.min(height - 1, rows.length + 8), 'Press any key to go back to the game.', { fg: 'message' });
   return buf;
 }

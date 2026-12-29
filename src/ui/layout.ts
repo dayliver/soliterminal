@@ -3,7 +3,7 @@ import { type KlondikeState, type PileId, TABLEAU_COLUMNS, pile, samePile } from
 import { flightBetween } from './flight.ts';
 import { keyLabel } from './keymap.ts';
 import { type Bg, ScreenBuffer, textWidth } from './screen.ts';
-import { type ModeStats, winRate } from '../stats.ts';
+import { type ModeStats, flawlessRate, winRate } from '../stats.ts';
 import { formatTime, formatWhen } from './help.ts';
 
 /** Where the cursor can be: any pile, or the stock. */
@@ -31,6 +31,8 @@ export interface View {
   readonly danger?: { readonly message: boolean; readonly multiple: boolean };
   /** Winnable, but it takes every redeal left: shown as a tick with a mark. */
   readonly tight?: boolean;
+  /** Some move from here is known to lose the game: the header bar turns amber, without saying which. */
+  readonly risk?: boolean;
   /** A box drawn over the board that asks the player to choose. */
   readonly dialog?: Dialog;
   /** Milliseconds into the win ceremony, while it runs. */
@@ -206,7 +208,7 @@ export function renderKlondike(state: KlondikeState, view: View, options: Layout
 
   // --- header --------------------------------------------------------------
   const riskyChoice = view.danger?.multiple === true;
-  const headerBg = view.status === 'unclear' || riskyChoice ? 'warning' : 'none';
+  const headerBg = view.status === 'unclear' || riskyChoice || view.risk === true ? 'warning' : 'none';
   if (headerBg === 'warning') buf.put(0, ROW.header, ' '.repeat(width), { bg: headerBg });
   buf.put(1, ROW.header, `soliterminal ${g.sep} Klondike ${g.sep} Draw ${state.drawMode}`, { fg: 'header', bg: headerBg });
   const stats = `Moves ${state.moves}` + (view.elapsedMs === undefined ? '' : `  ${formatTime(view.elapsedMs)}`);
@@ -354,6 +356,7 @@ function drawRecord(buf: ScreenBuffer, y: number, drawMode: number, m: ModeStats
     // A deal lost before says so first after the mode, so it survives a narrow window.
     ...(lostBefore === undefined ? [] : [['lost before', formatWhen(lostBefore)] as [string, string]]),
     ['won', `${m.won}/${m.played} (${winRate(m)}%)`],
+    ['flawless', `${flawlessRate(m)}%`],
     ['streak', String(m.streak)],
     ['longest', String(m.bestStreak)],
   ];

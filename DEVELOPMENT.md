@@ -110,8 +110,12 @@ search just reaches its time limits first.
 giving up counts as an end. A proven loss is written the moment it is proven,
 under an id worked out from the play's id and the position its losing move led
 to (`lossId`), so two windows proving the same loss record it once. The play
-keeps its own id: after going back it counts again from its next card moved,
-and a win then is recorded as well. A culprit proven lost is refused as a move;
+keeps its own id through going back and restarts: after a loss it counts again
+from its next card moved, and a win then is recorded as well. Every record
+carries that id as `play`, and `statsFor` counts plays of a deal (`dealPlays`),
+not records: won with no loss is flawless, won after one is a comeback, and a
+play not won breaks the streak. Records from before `play` was kept join the
+play just before them when it is the same deal and not won yet. A culprit proven lost is refused as a move;
 one only suspected is warned about once.
 
 **A deal is rated once.** A random new deal is offered first (the `deal`
@@ -157,9 +161,11 @@ action.
 - A full screen opened from a dialog (statistics, help, the deals) goes back
   to that dialog, on the same choice, when it is left: the results after a
   win, or the menu. Taking a deal from the list goes to the board.
-- The header bar turns amber (`Bg` `warning`) at `Win ?`, and when held cards
-  have several places of which one is known to lose; then the margins beside
-  the board turn amber too, so no particular place is marked.
+- The header bar turns amber (`Bg` `warning`) at `Win ?`, and whenever a move
+  from the position is known to lose (`atRisk`, from the looks one move ahead,
+  which take about 11 ms a position with the engine; proven-blocked culprits
+  left out). When held cards have several places of which one loses, the
+  margins beside the board turn amber too, so no particular place is marked.
 - Some dialogs come up on their own: a loss found, the share question, the seed
   question at start. These ignore Enter, Space and letters for 700 ms, so a key
   meant for the board is not taken as the answer. Dialogs the player opens

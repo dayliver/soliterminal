@@ -21,10 +21,11 @@ import {
   pile,
   positionKey,
   samePile,
+  successors,
   TABLEAU_COLUMNS,
 } from './core/klondike.ts';
 import type { Level, SolverMove, Verdict } from './core/solver.ts';
-import { EMPTY_STATS, type GameEnd, type StatEvent, type Stats, type WinRecord, lossId, newGameId, pastGame, recordLoss, recordWin, statsFor, winRate, withLevel } from './stats.ts';
+import { EMPTY_STATS, type GameEnd, type StatEvent, type Stats, type WinRecord, lossId, newGameId, pastGame, flawlessRate, recordLoss, recordWin, statsFor, winRate, withLevel } from './stats.ts';
 import { formatTime, formatWhen } from './ui/help.ts';
 import { MAX_BATCH, SHARE_EVERY, acceptShare, declineShare, finishedGames, markShared, shareDue, unsent } from './share.ts';
 import { STOCK_KEY, keyLabel, pileForKey } from './ui/keymap.ts';
@@ -434,7 +435,9 @@ function wonSpec(app: App): DialogSpec {
     const best = [win.bestTime && 'best time', win.fewestMoves && 'fewest moves'].filter(Boolean);
     if (best.length > 0) lines.push(`New record: ${best.join(' and ')}!`);
   }
-  lines.push(`Draw ${app.game.drawMode}: won ${m.won} of ${m.played} (${winRate(m)}%).`);
+  const lost = app.stats.games.filter((g) => g.play === app.gameId && g.result === 'lost').length;
+  lines.push(lost === 0 ? 'Flawless: never lost on the way.' : `A comeback after ${lost === 1 ? 'a loss' : `${lost} losses`}.`);
+  lines.push(`Draw ${app.game.drawMode}: won ${m.won} of ${m.played} deals (${winRate(m)}%), flawless ${flawlessRate(m)}%.`);
   lines.push(`Streak ${m.streak}, longest ${m.bestStreak}.`);
   const look = (a: App): App => ({ ...close(a), message: 'Esc for the menu: a new deal, or choose one.' });
   return {
@@ -613,6 +616,7 @@ export function viewOf(app: App, now: number): View {
   return {
     danger: warning === undefined ? undefined : { message: app.message.includes(warning.text), multiple: warning.multiple },
     tight: noSlack(app) || undefined,
+    risk: (!app.dialog && atRisk(app)) || undefined,
     cursor: app.cursor,
     selected: app.selected,
     held: app.held,
@@ -685,7 +689,7 @@ function winIfDone(app: App, now: number): App {
   const ms = playTime(app, now);
   let { stats, play, lastWin, outbox } = app;
   if (play !== 'won') {
-    const id = { id: app.gameId, seed: app.game.seed, at: app.gameAt ?? now, limit: dealLimit(app), level: app.rated };
+    const id = { id: app.gameId, play: app.gameId, seed: app.game.seed, at: app.gameAt ?? now, limit: dealLimit(app), level: app.rated };
     const r = recordWin(stats, app.game.drawMode, ms, app.game.moves, { ...id, redeals: redealsUsed([...app.history, app.game]), hints: app.hints });
     stats = r.stats;
     lastWin = r.record;
@@ -768,7 +772,7 @@ export function abandon(app: App, now = Date.now()): App {
 function gameEnd(app: App, now: number): GameEnd {
   // A loss proven while playing says which move lost it: the one after the last winnable position.
   const lostAt = app.status === 'lost' ? (app.lastWinnable ? app.lastWinnable.history.length + 1 : 0) : undefined;
-  return { id: app.gameId, seed: app.game.seed, ms: Math.round(playTime(app, now)), moves: app.game.moves, at: app.gameAt ?? now, limit: dealLimit(app), level: app.rated, lostAt, hints: app.hints };
+  return { id: app.gameId, play: app.gameId, seed: app.game.seed, ms: Math.round(playTime(app, now)), moves: app.game.moves, at: app.gameAt ?? now, limit: dealLimit(app), level: app.rated, lostAt, hints: app.hints };
 }
 
 /** A new position: the solver's earlier answer no longer applies. */
@@ -835,6 +839,24 @@ function culpritOf(app: App): string | undefined {
  * refused; only suspected, it is refused once with a warning, then allowed.
  * The cards stay in hand either way, so another place can be tried.
  */
+/** The positions one step from each position, by key: worked out once per position however often it is drawn. */
+const nextKeys = new WeakMap<KlondikeState, readonly string[]>();
+function stepsFrom(game: KlondikeState): readonly string[] {
+  let keys = nextKeys.get(game);
+  if (!keys) nextKeys.set(game, (keys = successors(game).map(positionKey)));
+  return keys;
+}
+
+/**
+ * Whether some move from here is known to lose the game: a draw, a card home,
+ * anything that has not been blocked. Which one is not said. The looks one
+ * move ahead settle this within a moment of each new position.
+ */
+export function atRisk(app: App): boolean {
+  if (app.status !== 'winnable' || app.finishedAt !== undefined) return false;
+  return stepsFrom(app.game).some((key) => app.known.get(key)?.verdict === 'lost' && app.culprits.get(key) !== true);
+}
+
 function blocked(app: App, after: KlondikeState): App | undefined {
   const key = positionKey(after);
   const proven = app.culprits.get(key);
@@ -1179,9 +1201,18 @@ function restart(app: App, now: number): App {
   // The same deal goes through the same positions: what is known about them, and what lost it, still holds.
   const start = fresh(app, deal(app.game.seed, app.game.drawMode, app.redeals), app.verified, 'Same deal, from the start.');
   const next = recall({ ...start, known: app.known, culprits: app.culprits, culpritOutbox: app.culpritOutbox, rated: app.rated }, now);
-  // A play under way, or already won, carries on as the same play: a won one is never counted again.
-  if (app.play === 'fresh') return next;
-  return { ...next, play: app.play, gameId: app.gameId, hints: app.hints, ...(app.gameAt === undefined ? {} : { gameAt: app.gameAt }) };
+  // The same play of the deal carries on, lost on the way or not: its clock, its hints and its name,
+  // so a win after a restart is a comeback in the record, timed from the first card moved.
+  return {
+    ...next,
+    play: app.play,
+    gameId: app.gameId,
+    hints: app.hints,
+    pausedMs: app.pausedMs,
+    ...(app.gameAt === undefined ? {} : { gameAt: app.gameAt }),
+    ...(app.startedAt === undefined ? {} : { startedAt: app.startedAt }),
+    ...(app.pausedAt === undefined ? {} : { pausedAt: app.pausedAt }),
+  };
 }
 
 /** Restart, after asking; not before a move, and not once the deal is won. */
